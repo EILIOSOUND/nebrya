@@ -1,34 +1,138 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+/* Dossiers Nébrya - Custom Styles */
+
+/* Card hover effects */
+.nebrya-card {
+    @apply bg-nebrya-bg-secondary border border-nebrya-border rounded-xl overflow-hidden;
+    @apply hover:border-nebrya-primary/50 transition-all duration-300;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+.nebrya-card:hover {
+    transform: translateY(-2px);
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+/* Primary button with glow */
+.btn-primary {
+    @apply bg-nebrya-primary text-white font-bold rounded-lg px-6 py-2;
+    @apply hover:bg-nebrya-primary-hover transition-all duration-200;
+    @apply hover:scale-105 active:scale-95;
+    box-shadow: 0 0 20px rgba(46, 92, 255, 0.3);
 }
 
-.App-link {
-    color: #61dafb;
+.btn-primary:hover {
+    box-shadow: 0 0 30px rgba(46, 92, 255, 0.5);
 }
 
-@keyframes App-logo-spin {
+/* Secondary button */
+.btn-secondary {
+    @apply bg-transparent border border-nebrya-border text-white rounded-lg px-6 py-2;
+    @apply hover:bg-nebrya-border hover:text-white transition-all duration-200;
+}
+
+/* Ghost button */
+.btn-ghost {
+    @apply hover:bg-nebrya-border text-nebrya-text-secondary hover:text-white;
+    @apply transition-colors duration-200;
+}
+
+/* Input styling */
+.nebrya-input {
+    @apply bg-nebrya-bg border border-nebrya-border text-white rounded-lg h-10 px-4;
+    @apply focus:ring-2 focus:ring-nebrya-primary focus:border-transparent;
+    @apply placeholder:text-nebrya-text-muted transition-all duration-200;
+}
+
+/* Sidebar navigation */
+.sidebar-link {
+    @apply flex items-center gap-3 px-4 py-3 rounded-lg;
+    @apply text-nebrya-text-secondary hover:text-white hover:bg-nebrya-bg-tertiary;
+    @apply transition-all duration-200;
+}
+
+.sidebar-link.active {
+    @apply text-white bg-nebrya-primary/10 border-l-2 border-nebrya-primary;
+}
+
+/* Page fade-in animation */
+.page-enter {
+    animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
     from {
-        transform: rotate(0deg);
+        opacity: 0;
+        transform: translateY(10px);
     }
     to {
-        transform: rotate(360deg);
+        opacity: 1;
+        transform: translateY(0);
     }
+}
+
+/* Shimmer effect for loading states */
+.shimmer {
+    position: relative;
+    overflow: hidden;
+}
+
+.shimmer::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    animation: shimmer 2s infinite;
+    background: linear-gradient(
+        to right,
+        transparent,
+        rgba(255, 255, 255, 0.1),
+        transparent
+    );
+}
+
+/* Status indicator dot */
+.status-dot {
+    @apply w-2 h-2 rounded-full;
+}
+
+.status-dot.draft { @apply bg-nebrya-text-muted; }
+.status-dot.script_ready { @apply bg-nebrya-info; }
+.status-dot.producing { @apply bg-nebrya-warning animate-pulse; }
+.status-dot.completed { @apply bg-nebrya-success; }
+.status-dot.uploaded { @apply bg-nebrya-secondary; }
+.status-dot.failed { @apply bg-nebrya-error; }
+
+/* Metric card */
+.metric-card {
+    @apply bg-nebrya-bg-secondary border border-nebrya-border rounded-xl p-6;
+    @apply hover:border-nebrya-primary/30 transition-colors duration-300;
+}
+
+/* Production queue item */
+.queue-item {
+    @apply flex items-center gap-4 p-4 rounded-lg bg-nebrya-bg-tertiary;
+    @apply border border-transparent hover:border-nebrya-border transition-all duration-200;
+}
+
+/* Activity log item */
+.activity-item {
+    @apply flex items-start gap-3 py-3 border-b border-nebrya-border last:border-0;
+}
+
+/* Form field group */
+.form-group {
+    @apply space-y-2;
+}
+
+.form-label {
+    @apply text-sm font-medium text-nebrya-text-secondary;
+}
+
+/* Modal overlay */
+.modal-overlay {
+    @apply fixed inset-0 bg-black/60 backdrop-blur-sm z-50;
+}
+
+/* Tooltip */
+.tooltip {
+    @apply bg-nebrya-bg-tertiary text-white text-sm px-3 py-2 rounded-lg;
+    @apply border border-nebrya-border shadow-lg;
 }
