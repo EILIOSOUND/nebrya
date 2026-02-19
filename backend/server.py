@@ -319,6 +319,56 @@ async def delete_episode(episode_id: str, current_user: dict = Depends(get_curre
     
     return {"message": "Épisode supprimé"}
 
+# ============ WEBHOOK HELPER ============
+
+async def send_webhook(webhook_url: str, webhook_secret: str, payload: dict, episode_id: str, episode_title: str, user_id: str, user_name: str) -> bool:
+    """Send HTTP POST to webhook URL. Returns True on success, False on failure."""
+    headers = {
+        "Content-Type": "application/json"
+    }
+    if webhook_secret:
+        headers["X-Webhook-Secret"] = webhook_secret
+    
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(webhook_url, json=payload, headers=headers)
+            response.raise_for_status()
+            logger.info(f"Webhook sent successfully to {webhook_url} for episode {episode_id}")
+            return True
+    except httpx.TimeoutException as e:
+        logger.error(f"Webhook timeout for episode {episode_id}: {str(e)}")
+        await log_activity(
+            action="webhook_error",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=f"{episode_title} - Timeout",
+            user_id=user_id,
+            user_name=user_name
+        )
+        return False
+    except httpx.HTTPStatusError as e:
+        logger.error(f"Webhook HTTP error for episode {episode_id}: {e.response.status_code} - {e.response.text}")
+        await log_activity(
+            action="webhook_error",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=f"{episode_title} - HTTP {e.response.status_code}",
+            user_id=user_id,
+            user_name=user_name
+        )
+        return False
+    except Exception as e:
+        logger.error(f"Webhook error for episode {episode_id}: {str(e)}")
+        await log_activity(
+            action="webhook_error",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=f"{episode_title} - {str(e)[:50]}",
+            user_id=user_id,
+            user_name=user_name
+        )
+        return False
+
 # ============ WEBHOOK TRIGGER ROUTES ============
 
 @api_router.post("/episodes/{episode_id}/generate-script")
@@ -331,23 +381,57 @@ async def generate_script(episode_id: str, current_user: dict = Depends(get_curr
     if not settings or not settings.get("webhook_url"):
         raise HTTPException(status_code=400, detail="URL du webhook non configurée")
     
-    # Update status
-    await db.episodes.update_one(
-        {"id": episode_id},
-        {"$set": {"status": "script_ready", "updated_at": datetime.now(timezone.utc).isoformat()}}
-    )
+    webhook_url = settings["webhook_url"]
+    webhook_secret = settings.get("webhook_secret", "")
     
-    await log_activity(
-        action="script_generated",
-        entity_type="episode",
-        entity_id=episode_id,
-        entity_title=episode["title"],
+    # Build webhook payload
+    payload = {
+        "episode_id": episode_id,
+        "action": "generate_script",
+        "title": episode["title"],
+        "description": episode["description"],
+        "category": episode["category"],
+        "tone": episode["tone"],
+        "duration": episode["duration"],
+        "format": episode["format"]
+    }
+    
+    # Send webhook request
+    success = await send_webhook(
+        webhook_url=webhook_url,
+        webhook_secret=webhook_secret,
+        payload=payload,
+        episode_id=episode_id,
+        episode_title=episode["title"],
         user_id=current_user["id"],
         user_name=current_user["name"]
     )
     
-    # In production, POST to webhook_url here
-    return {"message": "Génération du script lancée", "webhook_url": settings["webhook_url"]}
+    if success:
+        # Update status to script_ready
+        await db.episodes.update_one(
+            {"id": episode_id},
+            {"$set": {"status": "script_ready", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        await log_activity(
+            action="script_generated",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=episode["title"],
+            user_id=current_user["id"],
+            user_name=current_user["name"]
+        )
+        
+        return {"message": "Génération du script lancée", "success": True}
+    else:
+        # Update status to failed
+        await db.episodes.update_one(
+            {"id": episode_id},
+            {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        raise HTTPException(status_code=502, detail="Échec de l'envoi au webhook n8n")
 
 @api_router.post("/episodes/{episode_id}/launch-production")
 async def launch_production(episode_id: str, current_user: dict = Depends(get_current_user)):
@@ -359,33 +443,57 @@ async def launch_production(episode_id: str, current_user: dict = Depends(get_cu
     if not settings or not settings.get("webhook_url"):
         raise HTTPException(status_code=400, detail="URL du webhook non configurée")
     
-    # Update status
-    await db.episodes.update_one(
-        {"id": episode_id},
-        {"$set": {"status": "producing", "updated_at": datetime.now(timezone.utc).isoformat()}}
-    )
+    webhook_url = settings["webhook_url"]
+    webhook_secret = settings.get("webhook_secret", "")
     
-    payload = WebhookPayload(
-        title=episode["title"],
-        description=episode["description"],
-        category=episode["category"],
-        tone=episode["tone"],
-        duration=episode["duration"],
-        format=episode["format"],
-        episode_id=episode_id
-    )
+    # Build webhook payload
+    payload = {
+        "episode_id": episode_id,
+        "action": "launch_production",
+        "title": episode["title"],
+        "description": episode["description"],
+        "category": episode["category"],
+        "tone": episode["tone"],
+        "duration": episode["duration"],
+        "format": episode["format"]
+    }
     
-    await log_activity(
-        action="production_launched",
-        entity_type="episode",
-        entity_id=episode_id,
-        entity_title=episode["title"],
+    # Send webhook request
+    success = await send_webhook(
+        webhook_url=webhook_url,
+        webhook_secret=webhook_secret,
+        payload=payload,
+        episode_id=episode_id,
+        episode_title=episode["title"],
         user_id=current_user["id"],
         user_name=current_user["name"]
     )
     
-    # In production, POST to webhook_url with payload here
-    return {"message": "Production lancée", "webhook_url": settings["webhook_url"], "payload": payload.model_dump()}
+    if success:
+        # Update status to producing
+        await db.episodes.update_one(
+            {"id": episode_id},
+            {"$set": {"status": "producing", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        await log_activity(
+            action="production_launched",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=episode["title"],
+            user_id=current_user["id"],
+            user_name=current_user["name"]
+        )
+        
+        return {"message": "Production lancée", "success": True}
+    else:
+        # Update status to failed
+        await db.episodes.update_one(
+            {"id": episode_id},
+            {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        raise HTTPException(status_code=502, detail="Échec de l'envoi au webhook n8n")
 
 # ============ PRODUCTION UPDATE (n8n callback) ============
 
