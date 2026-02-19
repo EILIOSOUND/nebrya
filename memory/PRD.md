@@ -83,8 +83,30 @@ Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - 
 
 ## Technical Notes
 
-### n8n Webhook Integration (MOCKED)
-The generate-script and launch-production endpoints currently update status but don't POST to external webhooks yet. The webhook URL is configurable in settings.
+### n8n Webhook Integration (REAL HTTP REQUESTS)
+The generate-script and launch-production endpoints now make real HTTP POST requests to the configured webhook URL:
+
+**Payload format:**
+```json
+{
+  "episode_id": "uuid",
+  "action": "generate_script" | "launch_production",
+  "title": "Episode title",
+  "description": "Episode description",
+  "category": "Category",
+  "tone": "Tone",
+  "duration": "12-15 min",
+  "format": "Long"
+}
+```
+
+**Headers sent:**
+- `Content-Type: application/json`
+- `X-Webhook-Secret: <configured_secret>` (if secret is set)
+
+**Error handling:**
+- If webhook fails (timeout, HTTP error, connection error), episode status is set to "failed"
+- Error details are logged in activity feed (e.g., "webhook_error: Episode Title - HTTP 404")
 
 ### Production Update Callback
 External n8n workflows can call `POST /api/production-update` with:
