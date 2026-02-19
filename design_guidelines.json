@@ -1,0 +1,163 @@
+{
+  "identity": {
+    "name": "E1",
+    "role": "Anti-AI Creative Designer",
+    "principles": [
+      "Fusion over Imitation",
+      "Emotion First",
+      "Content is King",
+      "Zoom In",
+      "Negative Space",
+      "Contrast"
+    ]
+  },
+  "project": {
+    "name": "Dossiers Nébrya",
+    "type": "SaaS Dashboard / Production Control",
+    "theme_mode": "dark",
+    "language": "fr"
+  },
+  "colors": {
+    "palette": {
+      "background": {
+        "DEFAULT": "#0B0B0F",
+        "secondary": "#121217",
+        "tertiary": "#1A1A23"
+      },
+      "primary": {
+        "DEFAULT": "#2E5CFF",
+        "hover": "#1A45E6",
+        "glow": "0 0 20px rgba(46, 92, 255, 0.5)"
+      },
+      "secondary": {
+        "DEFAULT": "#D946EF",
+        "hover": "#C026D3",
+        "glow": "0 0 20px rgba(217, 70, 239, 0.5)"
+      },
+      "text": {
+        "primary": "#FFFFFF",
+        "secondary": "#A1A1AA",
+        "muted": "#71717A"
+      },
+      "border": {
+        "DEFAULT": "#27272A",
+        "active": "#3B82F6"
+      },
+      "status": {
+        "success": "#10B981",
+        "warning": "#F59E0B",
+        "error": "#EF4444",
+        "info": "#3B82F6"
+      }
+    },
+    "gradients": {
+      "hero": "linear-gradient(to bottom right, #0B0B0F 0%, #1A1A23 100%)",
+      "glow_blue": "radial-gradient(circle at center, rgba(46, 92, 255, 0.15) 0%, transparent 70%)",
+      "glow_pink": "radial-gradient(circle at center, rgba(217, 70, 239, 0.15) 0%, transparent 70%)"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "heading": "Chivo, sans-serif",
+      "body": "Inter, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "scale": {
+      "h1": "text-4xl md:text-5xl font-black tracking-tight",
+      "h2": "text-3xl font-bold tracking-tight",
+      "h3": "text-2xl font-bold tracking-normal",
+      "body_lg": "text-lg font-normal leading-relaxed",
+      "body": "text-base font-normal leading-relaxed",
+      "small": "text-sm font-medium text-muted-foreground",
+      "label": "text-xs font-bold uppercase tracking-widest text-muted-foreground"
+    }
+  },
+  "layout": {
+    "grid_system": {
+      "dashboard": "grid grid-cols-1 md:grid-cols-12 gap-6",
+      "card_featured": "col-span-12 md:col-span-8 lg:col-span-6",
+      "card_standard": "col-span-12 md:col-span-4",
+      "card_small": "col-span-6 md:col-span-3"
+    },
+    "spacing": {
+      "page_padding": "p-6 md:p-8 lg:p-12",
+      "card_padding": "p-6",
+      "section_gap": "gap-8"
+    },
+    "z_index": {
+      "toast": 100,
+      "modal": 50,
+      "header": 40,
+      "dropdown": 30
+    }
+  },
+  "components": {
+    "ui_library": "shadcn/ui",
+    "customizations": {
+      "card": {
+        "base": "bg-[#121217] border border-[#27272A] rounded-xl overflow-hidden",
+        "hover": "hover:border-[#3B82F6]/50 transition-colors duration-300"
+      },
+      "button": {
+        "primary": "bg-[#2E5CFF] text-white hover:bg-[#1A45E6] shadow-[0_0_20px_rgba(46,92,255,0.3)] font-bold rounded-lg px-6 py-2 transition-all hover:scale-105 active:scale-95",
+        "secondary": "bg-transparent border border-[#27272A] text-white hover:bg-[#27272A] hover:text-white rounded-lg px-6 py-2",
+        "ghost": "hover:bg-[#27272A] text-[#A1A1AA] hover:text-white"
+      },
+      "input": {
+        "base": "bg-[#0B0B0F] border border-[#27272A] text-white focus:ring-2 focus:ring-[#2E5CFF] focus:border-transparent rounded-lg h-10 px-4 placeholder:text-muted-foreground"
+      },
+      "badge": {
+        "base": "rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+        "variants": {
+          "default": "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
+          "secondary": "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+          "outline": "text-foreground"
+        }
+      }
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": "backdrop-blur-xl bg-black/40 border-b border-white/10",
+    "neon_glow": "shadow-[0_0_15px_rgba(46,92,255,0.4)]",
+    "tracers": "relative overflow-hidden before:absolute before:inset-0 before:-translate-x-full before:animate-[shimmer_2s_infinite] before:bg-gradient-to-r before:from-transparent before:via-white/10 before:to-transparent"
+  },
+  "image_urls": {
+    "login_background": {
+      "url": "https://images.unsplash.com/photo-1754421017469-a7433b364943?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHw0fHxteXN0ZXJpb3VzJTIwYWJzdHJhY3QlMjBkYXJrJTIwYmFja2dyb3VuZCUyMHBhcmFub3JtYWwlMjB0ZWNobm9sb2d5fGVufDB8fHx8MTc3MTQ4Mjc2NXww&ixlib=rb-4.1.0&q=85",
+      "description": "Abstract dark tunnel with streaks of light, evoking mystery and tech speed."
+    },
+    "dashboard_hero": {
+      "url": "https://images.unsplash.com/photo-1744726666136-7b923572a561?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwyfHxteXN0ZXJpb3VzJTIwYWJzdHJhY3QlMjBkYXJrJTIwYmFja2dyb3VuZCUyMHBhcmFub3JtYWwlMjB0ZWNobm9sb2d5fGVufDB8fHx8MTc3MTQ4Mjc2NXww&ixlib=rb-4.1.0&q=85",
+      "description": "Silhouette in glowing doorway, perfect for 'Create Episode' context."
+    },
+    "production_studio": {
+      "url": "https://images.pexels.com/photos/8089650/pexels-photo-8089650.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Director in studio, suitable for 'Production' or 'Team' sections."
+    },
+    "creator_workspace": {
+      "url": "https://images.unsplash.com/photo-1728072074686-cd8f8f2baf3a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njl8MHwxfHNlYXJjaHwxfHxmaWxtJTIwcHJvZHVjdGlvbiUyMHN0dWRpbyUyMGRhcmslMjBtaW5pbWFsaXN0fGVufDB8fHx8MTc3MTQ4Mjc2Nnww&ixlib=rb-4.1.0&q=85",
+      "description": "Dark desk setup, suitable for 'Scripting' or 'Dashboard' filler."
+    }
+  },
+  "instructions_to_main_agent": [
+    "INSTALL DEPENDENCIES: `npm install lucide-react sonner recharts clsx tailwind-merge`",
+    "THEME SETUP: Ensure `tailwind.config.js` has the custom colors defined in `colors.palette`.",
+    "FONTS: Add `Chivo` and `Inter` from Google Fonts in `index.css`.",
+    "LAYOUT: Use the 'Bento' grid strategy for the Dashboard. Do not use simple equal columns.",
+    "LANGUAGE: ALL text must be in FRENCH.",
+    "COMPONENTS: Customize Shadcn components to match the 'Dark Premium' aesthetic. Remove default white backgrounds and replace with #121217.",
+    "TESTING: Add `data-testid` to all interactive elements.",
+    "GLASSMORPHISM: Apply the `visual_enhancers.glassmorphism` class to the Sidebar and Top Navigation.",
+    "MOTION: Add subtle hover effects (`scale-105`, `border-color` change) to all cards and buttons.",
+    "DATA VISUALIZATION: Use Recharts for the episode metrics (Views, Retention, Revenue). Style them with the Primary and Secondary colors."
+  ],
+  "universal_guidelines": [
+    "Do not use gradients for dark colors.",
+    "Don't make generic centered layouts.",
+    "Create depth through z-index and shadows.",
+    "Use glass-morphism effects with backdrop filters.",
+    "Every interaction needs micro-animations.",
+    "Use 2-3x more spacing than typical.",
+    "Subtle grain textures and noise overlays are encouraged."
+  ]
+}
