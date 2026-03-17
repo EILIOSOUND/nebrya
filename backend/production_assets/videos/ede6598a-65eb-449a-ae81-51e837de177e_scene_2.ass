@@ -1,0 +1,26 @@
+[Script Info]
+Title: Dossiers Nebrya Subtitles
+ScriptType: v4.00+
+WrapStyle: 0
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Montserrat-Bold,56,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,4,2,2,50,50,80,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:03.03,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}LE 12 FÉVRIER 1987, MARC SOULET,
+Dialogue: 0,0:00:03.03,0:00:06.07,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}UN POSTIER LOCAL, A ÉTÉ PARMI
+Dialogue: 0,0:00:06.07,0:00:09.10,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}LES PREMIERS À ENTENDRE CES VOIX
+Dialogue: 0,0:00:09.10,0:00:12.14,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}« JE PASSAIS DEVANT LA MAISON
+Dialogue: 0,0:00:12.14,0:00:15.17,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}À VÉLO, QUAND J’AI ENTENDU MON
+Dialogue: 0,0:00:15.17,0:00:16.69,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}PROPRE NOM MURMURÉ
+Dialogue: 0,0:00:16.69,0:00:19.73,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}» D'AUTRES VILLAGEOIS, COMME MME LAVIGNE,
+Dialogue: 0,0:00:19.73,0:00:22.76,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}ONT PARTAGÉ DES EXPÉRIENCES SIMILAIRES, CONFIRMANT
+Dialogue: 0,0:00:22.76,0:00:25.80,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}QUE LES VOIX ÉVOQUAIENT SOUVENT DES
+Dialogue: 0,0:00:25.80,0:00:28.33,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}PERSONNES DÉCÉDÉES DE MANIÈRE TROUBLANTE
+Dialogue: 0,0:00:28.33,0:00:31.36,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}SOURCE : TÉMOIGNAGES RECUEILLIS PAR LE
+Dialogue: 0,0:00:31.36,0:00:33.38,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}JOURNAL LOCAL LE SUD-OUEST
