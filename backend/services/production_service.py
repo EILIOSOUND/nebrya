@@ -1,31 +1,82 @@
 """
 Dossiers Nébrya - Production Service
-Handles complete video production pipeline:
-- Script generation with GPT-4o
-- Voice synthesis with ElevenLabs
-- Image generation with DALL-E
-- Video assembly with FFmpeg (Ken Burns, subtitles, music)
-- YouTube upload
+Full automated video production pipeline with:
+- GPT-4o script generation (factual, documentary style)
+- ElevenLabs voice synthesis (French, deep narrative)
+- DALL-E image generation (cinematic, dark, consistent)
+- FFmpeg video assembly (Ken Burns, subtitles, music)
+- YouTube metadata generation (SEO optimized)
 """
 
 import os
-import io
 import re
 import json
-import asyncio
-import base64
-import subprocess
 import logging
 from pathlib import Path
 from datetime import datetime, timezone
-from typing import List, Dict, Optional, Tuple
-from dataclasses import dataclass, asdict
+from typing import List, Tuple, Optional
+from dataclasses import dataclass
 from dotenv import load_dotenv
 
-# Load environment variables
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+# ============ CONFIGURATION ============
+
+# Directory structure
+PRODUCTION_DIR = Path("/app/backend/production_assets")
+AUDIO_DIR = PRODUCTION_DIR / "audio"
+IMAGES_DIR = PRODUCTION_DIR / "images"
+VIDEOS_DIR = PRODUCTION_DIR / "videos"
+MUSIC_DIR = PRODUCTION_DIR / "music"
+
+for d in [AUDIO_DIR, IMAGES_DIR, VIDEOS_DIR, MUSIC_DIR]:
+    d.mkdir(parents=True, exist_ok=True)
+
+# ============ LLM CONFIGURATION ============
+LLM_MODEL = "gpt-4o"
+LLM_TEMPERATURE = 0.7
+LLM_MAX_TOKENS = 4000
+
+# ============ VOICE CONFIGURATION ============
+ELEVENLABS_MODEL = "eleven_multilingual_v2"
+ELEVENLABS_VOICE_ID = "GBv7mTt0atIp3Br8iCZE"  # Thomas - French deep narrative
+VOICE_SETTINGS = {
+    "stability": 0.5,
+    "similarity_boost": 0.75,
+    "style": 0.3,
+    "use_speaker_boost": True,
+    "speaking_rate": 0.9  # Slightly slower for documentary
+}
+
+# ============ IMAGE CONFIGURATION ============
+IMAGE_MODEL = "gpt-image-1"
+IMAGE_ASPECT_RATIO = "16:9"
+IMAGE_STYLE_PROMPT = """Cinematic film still, dark moody atmosphere, realistic photography style, 
+dramatic lighting, high contrast, film noir aesthetic, paranormal documentary visual, 
+ultra-realistic, 4K quality, 16:9 aspect ratio, consistent character appearances across scenes."""
+
+# ============ VIDEO CONFIGURATION ============
+VIDEO_WIDTH = 1920
+VIDEO_HEIGHT = 1080
+VIDEO_FPS = 30
+VIDEO_CODEC = "libx264"
+VIDEO_PRESET = "medium"
+VIDEO_CRF = 23
+AUDIO_CODEC = "aac"
+AUDIO_BITRATE = "192k"
+
+# Ken Burns effect settings
+KEN_BURNS_ZOOM_SPEED = 0.0003  # Slow zoom
+KEN_BURNS_MAX_ZOOM = 1.12
+
+# Background music volume (15-20%)
+MUSIC_VOLUME = 0.17
+
+# Fade transition duration (seconds)
+FADE_DURATION = 0.5
+
 
 # ============ DATA CLASSES ============
 
@@ -34,10 +85,11 @@ class Scene:
     """Represents a single scene in the video"""
     index: int
     text: str
-    duration: float  # seconds
+    duration: float
     image_prompt: str
     image_path: Optional[str] = None
     audio_path: Optional[str] = None
+
 
 @dataclass
 class ProductionJob:
@@ -68,158 +120,176 @@ class ProductionJob:
         if self.youtube_tags is None:
             self.youtube_tags = []
 
-# ============ CONFIGURATION ============
-
-PRODUCTION_DIR = Path("/app/backend/production_assets")
-AUDIO_DIR = PRODUCTION_DIR / "audio"
-IMAGES_DIR = PRODUCTION_DIR / "images"
-VIDEOS_DIR = PRODUCTION_DIR / "videos"
-MUSIC_DIR = PRODUCTION_DIR / "music"
-
-# Ensure directories exist
-for d in [AUDIO_DIR, IMAGES_DIR, VIDEOS_DIR, MUSIC_DIR]:
-    d.mkdir(parents=True, exist_ok=True)
-
-# Video settings for vertical format (TikTok/Shorts style)
-VIDEO_WIDTH = 1080
-VIDEO_HEIGHT = 1920
-VIDEO_FPS = 30
-
-# ElevenLabs French voices (deep storytelling)
-ELEVENLABS_VOICES = {
-    "thomas": "GBv7mTt0atIp3Br8iCZE",  # Thomas - French male, deep
-    "adam": "pNInz6obpgDQGcFmaJgB",    # Adam - Deep male
-    "antoine": "Z8Rl8SvUqKLbfCJzWH0v",  # Antoine - French narrator
-}
-DEFAULT_VOICE = "thomas"
-
-# Image style for consistent visuals
-IMAGE_STYLE_PROMPT = """Style: Cinematic, dark, mysterious, high contrast, 
-dramatic lighting, film noir aesthetic, paranormal documentary style, 
-ultra-realistic, 4K quality, vertical format 9:16 aspect ratio."""
-
 
 class ProductionService:
-    """Main service for video production"""
+    """Main service for automated video production"""
     
     def __init__(self):
         self.llm_key = os.environ.get("EMERGENT_LLM_KEY")
         self.elevenlabs_key = os.environ.get("ELEVENLABS_API_KEY")
         
+        if not self.llm_key:
+            logger.warning("EMERGENT_LLM_KEY not configured")
+        if not self.elevenlabs_key:
+            logger.warning("ELEVENLABS_API_KEY not configured")
+
+    # ============ SCRIPT GENERATION ============
+    
     async def generate_script(self, job: ProductionJob) -> str:
-        """Generate documentary script using GPT-4o with fact-checking"""
+        """Generate documentary script using GPT-4o
+        
+        Style: Factual, documentary, structured in scenes, no hallucination
+        """
         from emergentintegrations.llm.chat import LlmChat, UserMessage
         
-        logger.info(f"Generating script for episode: {job.title}")
+        logger.info(f"Generating script for: {job.title}")
         
         system_prompt = f"""Tu es un scénariste expert en documentaires paranormaux pour YouTube.
-Tu écris des scripts captivants basés UNIQUEMENT sur des faits réels et vérifiables.
 
-RÈGLES IMPORTANTES:
-1. UNIQUEMENT des faits historiques vérifiables - pas d'invention
-2. Cite les sources quand c'est possible (dates, lieux, témoins)
-3. Utilise un ton {job.tone} adapté au paranormal
-4. Structure claire avec des scènes distinctes
-5. Narration immersive qui captive l'audience
-6. Durée cible: {job.duration}
-7. Format: {job.format}
+STYLE OBLIGATOIRE:
+- Documentaire factuel et rigoureux
+- UNIQUEMENT des faits historiques vérifiables
+- AUCUNE invention ou hallucination
+- Citer les sources (dates, lieux, témoins nommés)
+- Ton {job.tone} adapté au sujet
+- Narration immersive mais factuelle
 
 STRUCTURE DU SCRIPT:
-- Chaque scène commence par [SCENE X: titre de la scène]
-- Chaque scène dure environ 30-60 secondes de narration
-- Inclure des pauses dramatiques avec [PAUSE]
-- Terminer chaque scène par une transition vers la suivante"""
+- Chaque scène commence par [SCENE X: Titre de la scène]
+- Chaque scène = 30-60 secondes de narration
+- Inclure [PAUSE] pour les moments dramatiques
+- Total: 8-12 scènes pour {job.duration}
 
-        user_prompt = f"""Écris un script complet pour un documentaire paranormal intitulé: "{job.title}"
+FORMAT DE SORTIE:
+[SCENE 1: Introduction]
+Texte de narration...
 
-CONTEXTE DU CAS:
+[SCENE 2: Contexte historique]
+Texte de narration...
+
+etc."""
+
+        user_prompt = f"""Écris un script documentaire complet pour:
+
+TITRE: "{job.title}"
+
+DESCRIPTION DU CAS:
 {job.description}
 
 CATÉGORIE: {job.category}
+DURÉE CIBLE: {job.duration}
+FORMAT: {job.format}
 
-Le script doit:
-1. Commencer par une accroche captivante (30 secondes)
-2. Présenter le contexte historique avec des FAITS VÉRIFIABLES
-3. Détailler les témoignages et preuves connues
-4. Analyser les différentes théories
-5. Conclure de manière ouverte et mystérieuse
+EXIGENCES:
+1. Accroche captivante (30 secondes)
+2. Contexte historique VÉRIFIÉ avec dates et sources
+3. Témoignages et preuves documentées
+4. Analyse objective des théories
+5. Conclusion ouverte mais factuelle
 
-Génère un script d'environ 8-12 scènes pour une vidéo de {job.duration}."""
+Génère le script complet structuré en scènes."""
 
         chat = LlmChat(
             api_key=self.llm_key,
             session_id=f"script-{job.episode_id}",
             system_message=system_prompt
-        ).with_model("openai", "gpt-4o")
+        ).with_model("openai", LLM_MODEL)
         
         response = await chat.send_message(UserMessage(text=user_prompt))
         
+        logger.info(f"Script generated: {len(response)} characters")
         return response
 
     def parse_scenes(self, script: str, target_duration_min: int = 12) -> List[Scene]:
         """Parse script into individual scenes"""
         scenes = []
         
-        # Split by [SCENE X: ...] pattern
+        # Extract scenes with [SCENE X: Title] pattern
         scene_pattern = r'\[SCENE\s*(\d+)\s*:\s*([^\]]+)\](.*?)(?=\[SCENE|\Z)'
         matches = re.findall(scene_pattern, script, re.DOTALL | re.IGNORECASE)
         
         if not matches:
-            # Fallback: split by paragraphs
-            paragraphs = [p.strip() for p in script.split('\n\n') if p.strip()]
-            for i, para in enumerate(paragraphs[:12]):  # Max 12 scenes
+            # Fallback: split by double newlines
+            paragraphs = [p.strip() for p in script.split('\n\n') if p.strip() and len(p.strip()) > 50]
+            for i, para in enumerate(paragraphs[:12]):
                 scenes.append(Scene(
                     index=i,
                     text=para,
-                    duration=target_duration_min * 60 / len(paragraphs),
-                    image_prompt=self._generate_image_prompt(para)
+                    duration=target_duration_min * 60 / max(len(paragraphs), 1),
+                    image_prompt=self._generate_image_prompt(para, f"Scene {i+1}")
                 ))
         else:
-            total_words = sum(len(m[2]) for m in matches)
-            
             for i, (num, title, content) in enumerate(matches):
                 text = content.strip()
-                # Remove [PAUSE] markers for duration calculation
                 clean_text = re.sub(r'\[PAUSE\]', '', text)
                 
-                # Estimate duration based on text length (average speaking rate ~150 words/min)
+                # Estimate duration: ~150 words per minute
                 word_count = len(clean_text.split())
-                duration = (word_count / 150) * 60  # Convert to seconds
+                duration = (word_count / 150) * 60
                 
                 scenes.append(Scene(
                     index=i,
                     text=text,
-                    duration=max(duration, 20),  # Minimum 20 seconds per scene
-                    image_prompt=self._generate_image_prompt(text, title)
+                    duration=max(duration, 20),
+                    image_prompt=self._generate_image_prompt(text, title.strip())
                 ))
         
+        logger.info(f"Parsed {len(scenes)} scenes from script")
         return scenes
 
     def _generate_image_prompt(self, text: str, title: str = "") -> str:
-        """Generate DALL-E prompt from scene text"""
-        # Extract key visual elements
-        keywords = []
+        """Generate DALL-E prompt for cinematic, dark, consistent style"""
         
-        # Location keywords
-        locations = re.findall(r'\b(maison|château|forêt|église|cimetière|manoir|cave|grenier|rue|village|ville)\b', text.lower())
-        keywords.extend(locations[:2])
+        # Extract key visual elements from text
+        visual_elements = []
         
-        # Atmosphere keywords
-        if any(word in text.lower() for word in ['nuit', 'sombre', 'obscur', 'ténèbres']):
-            keywords.append("night scene")
-        if any(word in text.lower() for word in ['fantôme', 'apparition', 'spectre', 'esprit']):
-            keywords.append("ghostly presence")
+        # Location detection
+        locations = {
+            'maison': 'old house exterior',
+            'château': 'medieval castle',
+            'forêt': 'dark forest',
+            'église': 'gothic church',
+            'cimetière': 'foggy cemetery',
+            'manoir': 'haunted manor',
+            'cave': 'underground cellar',
+            'grenier': 'dusty attic',
+            'village': 'abandoned village',
+            'route': 'lonely road at night'
+        }
+        
+        for fr, en in locations.items():
+            if fr in text.lower():
+                visual_elements.append(en)
+                break
+        
+        # Atmosphere detection
+        if any(word in text.lower() for word in ['nuit', 'sombre', 'obscur', 'minuit']):
+            visual_elements.append("nighttime scene")
+        if any(word in text.lower() for word in ['fantôme', 'apparition', 'spectre']):
+            visual_elements.append("ethereal ghostly presence")
+        if any(word in text.lower() for word in ['peur', 'terreur', 'effroi']):
+            visual_elements.append("atmosphere of dread")
         if any(word in text.lower() for word in ['mystère', 'étrange', 'inexpliqué']):
-            keywords.append("mysterious atmosphere")
+            visual_elements.append("mysterious ambiance")
             
-        # Create prompt
-        base_prompt = f"Scene: {title}. " if title else ""
-        visual_elements = ", ".join(keywords) if keywords else "paranormal scene"
+        # Build final prompt
+        scene_desc = f"Scene: {title}. " if title else ""
+        elements = ", ".join(visual_elements) if visual_elements else "paranormal documentary scene"
         
-        return f"{base_prompt}{visual_elements}. {IMAGE_STYLE_PROMPT}"
+        return f"{scene_desc}{elements}. {IMAGE_STYLE_PROMPT}"
 
-    async def generate_voice(self, text: str, output_path: Path, voice_id: str = None) -> Path:
-        """Generate voice narration using ElevenLabs"""
+    # ============ VOICE GENERATION ============
+    
+    async def generate_voice(self, text: str, output_path: Path) -> Path:
+        """Generate voice narration using ElevenLabs
+        
+        Settings:
+        - Model: eleven_multilingual_v2
+        - Voice: Thomas (French, deep narrative)
+        - Stability: 0.5
+        - Similarity boost: 0.75
+        - Speaking rate: 0.9
+        """
         from elevenlabs import ElevenLabs
         from elevenlabs.types import VoiceSettings
         
@@ -229,21 +299,23 @@ Génère un script d'environ 8-12 scènes pour une vidéo de {job.duration}."""
         client = ElevenLabs(api_key=self.elevenlabs_key)
         
         # Clean text for TTS
-        clean_text = re.sub(r'\[PAUSE\]', '...', text)
+        clean_text = text
+        clean_text = re.sub(r'\[PAUSE\]', '...', clean_text)
         clean_text = re.sub(r'\[SCENE[^\]]*\]', '', clean_text)
+        clean_text = clean_text.strip()
         
-        voice = voice_id or ELEVENLABS_VOICES.get(DEFAULT_VOICE)
+        logger.info(f"Generating voice for {len(clean_text)} characters")
         
-        # Generate audio
+        # Generate audio with configured settings
         audio_generator = client.text_to_speech.convert(
             text=clean_text,
-            voice_id=voice,
-            model_id="eleven_multilingual_v2",
+            voice_id=ELEVENLABS_VOICE_ID,
+            model_id=ELEVENLABS_MODEL,
             voice_settings=VoiceSettings(
-                stability=0.6,
-                similarity_boost=0.8,
-                style=0.3,
-                use_speaker_boost=True
+                stability=VOICE_SETTINGS["stability"],
+                similarity_boost=VOICE_SETTINGS["similarity_boost"],
+                style=VOICE_SETTINGS["style"],
+                use_speaker_boost=VOICE_SETTINGS["use_speaker_boost"]
             )
         )
         
@@ -256,77 +328,89 @@ Génère un script d'environ 8-12 scènes pour une vidéo de {job.duration}."""
         with open(output_path, "wb") as f:
             f.write(audio_data)
         
-        logger.info(f"Generated voice audio: {output_path}")
+        logger.info(f"Voice generated: {output_path} ({len(audio_data)} bytes)")
         return output_path
 
+    # ============ IMAGE GENERATION ============
+    
     async def generate_image(self, prompt: str, output_path: Path) -> Path:
-        """Generate image using DALL-E"""
+        """Generate image using DALL-E
+        
+        Style: Cinematic, dark, realistic, consistent characters
+        Format: 16:9
+        """
         from emergentintegrations.llm.openai.image_generation import OpenAIImageGeneration
         
-        logger.info(f"Generating image: {prompt[:50]}...")
+        logger.info(f"Generating image: {prompt[:80]}...")
         
         image_gen = OpenAIImageGeneration(api_key=self.llm_key)
         
         # Generate image
         images = await image_gen.generate_images(
             prompt=prompt,
-            model="gpt-image-1",
+            model=IMAGE_MODEL,
             number_of_images=1
         )
         
         if images and len(images) > 0:
             with open(output_path, "wb") as f:
                 f.write(images[0])
-            logger.info(f"Generated image: {output_path}")
+            logger.info(f"Image generated: {output_path}")
             return output_path
         else:
-            raise Exception("No image generated")
+            raise Exception("No image generated from DALL-E")
 
+    # ============ YOUTUBE METADATA ============
+    
     async def generate_youtube_metadata(self, job: ProductionJob) -> Tuple[str, str, List[str]]:
         """Generate SEO-optimized YouTube metadata"""
         from emergentintegrations.llm.chat import LlmChat, UserMessage
         
-        prompt = f"""Génère les métadonnées YouTube optimisées SEO pour cette vidéo:
+        prompt = f"""Génère les métadonnées YouTube SEO-optimisées pour cette vidéo documentaire:
 
-Titre de l'épisode: {job.title}
-Description: {job.description}
-Catégorie: {job.category}
+TITRE DE L'ÉPISODE: {job.title}
+DESCRIPTION: {job.description}
+CATÉGORIE: {job.category}
 
-Génère en JSON:
+Réponds UNIQUEMENT en JSON valide:
 {{
-    "title": "Titre YouTube accrocheur (max 60 caractères)",
-    "description": "Description YouTube complète avec appel à l'action, timestamps, liens (500-1000 caractères)",
-    "tags": ["liste", "de", "tags", "pertinents", "max 15 tags"]
+    "title": "Titre YouTube accrocheur et mystérieux (max 60 caractères)",
+    "description": "Description complète avec: hook, résumé, timestamps suggérés, appel à l'action, hashtags (800-1500 caractères)",
+    "tags": ["tag1", "tag2", "tag3", "...", "tag15"]
 }}
 
-Le titre doit être mystérieux et engageant.
-La description doit inclure des emojis et une structure claire.
-Les tags doivent cibler le paranormal, mystère, documentaire français."""
+RÈGLES:
+- Titre: mystérieux, engageant, avec mots-clés SEO
+- Description: emojis, structure claire, incitation à s'abonner
+- Tags: 15 tags max, pertinents pour paranormal/mystère/documentaire français"""
 
         chat = LlmChat(
             api_key=self.llm_key,
             session_id=f"yt-meta-{job.episode_id}",
-            system_message="Tu es un expert SEO YouTube spécialisé dans le contenu paranormal."
-        ).with_model("openai", "gpt-4o")
+            system_message="Tu es un expert SEO YouTube spécialisé dans le contenu paranormal français."
+        ).with_model("openai", LLM_MODEL)
         
         response = await chat.send_message(UserMessage(text=prompt))
         
-        # Parse JSON response
+        # Parse JSON from response
         try:
-            # Find JSON in response
-            json_match = re.search(r'\{[^{}]*\}', response, re.DOTALL)
+            json_match = re.search(r'\{[\s\S]*\}', response)
             if json_match:
                 metadata = json.loads(json_match.group())
                 return (
-                    metadata.get("title", job.title),
+                    metadata.get("title", job.title)[:60],
                     metadata.get("description", job.description),
-                    metadata.get("tags", [job.category, "paranormal", "mystère"])
+                    metadata.get("tags", [])[:15]
                 )
-        except json.JSONDecodeError:
-            pass
+        except (json.JSONDecodeError, AttributeError) as e:
+            logger.warning(f"Failed to parse YouTube metadata: {e}")
         
         # Fallback
-        return (job.title, job.description, [job.category, "paranormal", "mystère", "documentaire"])
+        return (
+            job.title[:60],
+            job.description,
+            [job.category, "paranormal", "mystère", "documentaire", "français", "enquête"]
+        )
 
 
 # Global service instance

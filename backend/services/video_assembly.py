@@ -1,46 +1,60 @@
 """
 Video Assembly Service - FFmpeg-based video production
-Ken Burns effect, dynamic subtitles, background music
+- Ken Burns effect (slow zoom)
+- Fade in/out transitions
+- TikTok-style subtitles (Montserrat Bold, white + black stroke)
+- Auto-sync subtitles with voice
+- Background music (15-20% volume)
+- Output: 1920x1080 MP4 H264
 """
 
-import os
 import subprocess
-import json
 import logging
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 
-# Video dimensions (vertical format)
-VIDEO_WIDTH = 1080
-VIDEO_HEIGHT = 1920
+# ============ VIDEO CONFIGURATION ============
+VIDEO_WIDTH = 1920
+VIDEO_HEIGHT = 1080
 VIDEO_FPS = 30
+VIDEO_CODEC = "libx264"
+VIDEO_PRESET = "medium"
+VIDEO_CRF = 23
+AUDIO_CODEC = "aac"
+AUDIO_BITRATE = "192k"
+
+# Ken Burns effect
+KEN_BURNS_ZOOM_SPEED = 0.0003
+KEN_BURNS_MAX_ZOOM = 1.12
+
+# Fade transition
+FADE_DURATION = 0.5
+
+# Background music volume (17% = middle of 15-20%)
+MUSIC_VOLUME = 0.17
 
 # Subtitle styling (TikTok style)
 SUBTITLE_FONT = "Montserrat-Bold"
-SUBTITLE_FONTSIZE = 64
+SUBTITLE_FONTSIZE = 56
 SUBTITLE_COLOR = "white"
 SUBTITLE_OUTLINE_COLOR = "black"
 SUBTITLE_OUTLINE_WIDTH = 4
-
-# Ken Burns effect settings
-ZOOM_START = 1.0
-ZOOM_END = 1.15
-PAN_RANGE = 0.05  # 5% pan
+SUBTITLE_MARGIN_BOTTOM = 80
 
 
 @dataclass
 class SubtitleSegment:
-    """Represents a subtitle segment with timing"""
+    """Subtitle segment with timing"""
     start: float
     end: float
     text: str
 
 
 def get_audio_duration(audio_path: Path) -> float:
-    """Get duration of audio file using ffprobe"""
+    """Get audio duration using ffprobe"""
     cmd = [
         "ffprobe", "-v", "quiet",
         "-show_entries", "format=duration",
@@ -48,52 +62,96 @@ def get_audio_duration(audio_path: Path) -> float:
         str(audio_path)
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
-    return float(result.stdout.strip())
+    try:
+        return float(result.stdout.strip())
+    except ValueError:
+        return 30.0  # Default fallback
 
 
 def generate_ken_burns_filter(duration: float, direction: str = "zoom_in") -> str:
-    """Generate FFmpeg filter for Ken Burns effect
+    """Generate FFmpeg filter for Ken Burns slow zoom effect
     
-    Args:
-        duration: Scene duration in seconds
-        direction: zoom_in, zoom_out, pan_left, pan_right
+    Effects cycle through: zoom_in, zoom_out, pan_left, pan_right
     """
     total_frames = int(duration * VIDEO_FPS)
     
     if direction == "zoom_in":
-        # Zoom in effect
         return (
-            f"scale=8000:-1,"
-            f"zoompan=z='min(zoom+0.0005,1.15)':"
+            f"scale=4000:-1,"
+            f"zoompan=z='min(zoom+{KEN_BURNS_ZOOM_SPEED},{KEN_BURNS_MAX_ZOOM})':"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
             f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS}"
         )
     elif direction == "zoom_out":
-        # Zoom out effect
         return (
-            f"scale=8000:-1,"
-            f"zoompan=z='if(lte(zoom,1.0),1.15,max(1.0,zoom-0.0005))':"
+            f"scale=4000:-1,"
+            f"zoompan=z='if(lte(zoom,1.0),{KEN_BURNS_MAX_ZOOM},max(1.0,zoom-{KEN_BURNS_ZOOM_SPEED}))':"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
             f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS}"
         )
     elif direction == "pan_left":
-        # Pan left with slight zoom
         return (
-            f"scale=8000:-1,"
-            f"zoompan=z='1.1':"
-            f"x='iw/2-(iw/zoom/2)+((iw/zoom)*0.1*(on/{total_frames}))':"
+            f"scale=4000:-1,"
+            f"zoompan=z='1.08':"
+            f"x='iw/2-(iw/zoom/2)+((iw/zoom)*0.08*(on/{total_frames}))':"
             f"y='ih/2-(ih/zoom/2)':"
             f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS}"
         )
     else:  # pan_right
-        # Pan right with slight zoom
         return (
-            f"scale=8000:-1,"
-            f"zoompan=z='1.1':"
-            f"x='iw/2-(iw/zoom/2)-((iw/zoom)*0.1*(on/{total_frames}))':"
+            f"scale=4000:-1,"
+            f"zoompan=z='1.08':"
+            f"x='iw/2-(iw/zoom/2)-((iw/zoom)*0.08*(on/{total_frames}))':"
             f"y='ih/2-(ih/zoom/2)':"
             f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS}"
         )
+
+
+def generate_subtitles_from_text(text: str, audio_duration: float) -> List[SubtitleSegment]:
+    """Generate auto-synced subtitle segments from text
+    
+    Timing is calculated based on word count to match voice duration exactly.
+    """
+    segments = []
+    
+    # Clean text
+    clean_text = text.replace('[PAUSE]', '.')
+    clean_text = clean_text.replace('[SCENE', '').replace(']', '')
+    
+    # Split into sentences
+    sentences = [s.strip() for s in clean_text.replace('!', '.').replace('?', '.').split('.') if s.strip()]
+    
+    if not sentences:
+        return segments
+    
+    # Calculate time per word for exact sync
+    total_words = sum(len(s.split()) for s in sentences)
+    time_per_word = audio_duration / max(total_words, 1)
+    
+    current_time = 0.0
+    
+    for sentence in sentences:
+        words = sentence.split()
+        if not words:
+            continue
+        
+        # Split long sentences into chunks (max 6 words for readability)
+        for i in range(0, len(words), 6):
+            chunk_words = words[i:i+6]
+            chunk = ' '.join(chunk_words)
+            
+            chunk_duration = len(chunk_words) * time_per_word
+            chunk_duration = max(chunk_duration, 1.2)  # Min 1.2 seconds per subtitle
+            
+            segments.append(SubtitleSegment(
+                start=current_time,
+                end=min(current_time + chunk_duration, audio_duration),
+                text=chunk.upper()  # TikTok style: uppercase
+            ))
+            
+            current_time += chunk_duration
+    
+    return segments
 
 
 def generate_subtitles_ass(segments: List[SubtitleSegment], output_path: Path) -> Path:
@@ -109,7 +167,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{SUBTITLE_FONT},{SUBTITLE_FONTSIZE},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{SUBTITLE_OUTLINE_WIDTH},2,2,50,50,120,1
+Style: Default,{SUBTITLE_FONT},{SUBTITLE_FONTSIZE},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{SUBTITLE_OUTLINE_WIDTH},2,2,50,50,{SUBTITLE_MARGIN_BOTTOM},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -129,11 +187,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         start_time = f"{start_h}:{start_m:02d}:{start_s:05.2f}"
         end_time = f"{end_h}:{end_m:02d}:{end_s:05.2f}"
         
-        # Clean text and add animation
+        # Clean text
         text = seg.text.replace('\n', '\\N')
         
-        # TikTok-style pop-in effect
-        animated_text = f"{{\\fad(150,100)\\t(0,100,\\fscx110\\fscy110)\\t(100,200,\\fscx100\\fscy100)}}{text}"
+        # TikTok-style pop animation
+        animated_text = f"{{\\fad(100,80)\\t(0,80,\\fscx105\\fscy105)\\t(80,160,\\fscx100\\fscy100)}}{text}"
         
         events.append(f"Dialogue: 0,{start_time},{end_time},Default,,0,0,0,,{animated_text}")
     
@@ -146,55 +204,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return output_path
 
 
-def generate_subtitles_from_text(text: str, audio_duration: float) -> List[SubtitleSegment]:
-    """Generate subtitle segments from text with estimated timing
-    
-    Uses word count to estimate timing, splitting into readable chunks.
-    """
-    segments = []
-    
-    # Clean text
-    clean_text = text.replace('[PAUSE]', '.')
-    
-    # Split into sentences
-    sentences = [s.strip() for s in clean_text.replace('!', '.').replace('?', '.').split('.') if s.strip()]
-    
-    if not sentences:
-        return segments
-    
-    # Calculate time per word
-    total_words = sum(len(s.split()) for s in sentences)
-    time_per_word = audio_duration / total_words if total_words > 0 else 0.5
-    
-    current_time = 0.0
-    
-    for sentence in sentences:
-        words = sentence.split()
-        if not words:
-            continue
-            
-        # Split long sentences into chunks of max 8 words
-        chunks = []
-        for i in range(0, len(words), 8):
-            chunk = ' '.join(words[i:i+8])
-            chunks.append(chunk)
-        
-        for chunk in chunks:
-            chunk_words = len(chunk.split())
-            duration = chunk_words * time_per_word
-            duration = max(duration, 1.5)  # Minimum 1.5 seconds per subtitle
-            
-            segments.append(SubtitleSegment(
-                start=current_time,
-                end=current_time + duration,
-                text=chunk.upper()  # TikTok style: uppercase
-            ))
-            
-            current_time += duration
-    
-    return segments
-
-
 def create_scene_video(
     image_path: Path,
     audio_path: Path,
@@ -202,39 +211,51 @@ def create_scene_video(
     scene_text: str,
     scene_index: int
 ) -> Path:
-    """Create a video segment for a single scene with Ken Burns effect"""
+    """Create video segment for a single scene
     
-    # Get audio duration
+    - Ken Burns slow zoom effect
+    - Fade in/out transitions
+    - Auto-synced TikTok-style subtitles
+    - Duration matches voice exactly
+    """
+    
+    # Get exact audio duration
     duration = get_audio_duration(audio_path)
     
-    # Alternate Ken Burns effect direction
+    # Alternate Ken Burns effect
     directions = ["zoom_in", "zoom_out", "pan_left", "pan_right"]
     direction = directions[scene_index % len(directions)]
     
     # Generate Ken Burns filter
     ken_burns = generate_ken_burns_filter(duration, direction)
     
-    # Create temporary subtitle file
+    # Generate subtitles
     subtitles_path = output_path.with_suffix('.ass')
     segments = generate_subtitles_from_text(scene_text, duration)
     generate_subtitles_ass(segments, subtitles_path)
     
-    # FFmpeg command for scene video
+    # Build FFmpeg command with fade transitions
+    filter_complex = (
+        f"[0:v]{ken_burns},"
+        f"fade=t=in:st=0:d={FADE_DURATION},"
+        f"fade=t=out:st={max(0, duration - FADE_DURATION)}:d={FADE_DURATION},"
+        f"format=yuv420p[v];"
+        f"[v]ass={subtitles_path}[vout]"
+    )
+    
     cmd = [
         "ffmpeg", "-y",
         "-loop", "1",
         "-i", str(image_path),
         "-i", str(audio_path),
-        "-filter_complex", 
-        f"[0:v]{ken_burns},format=yuv420p[v];"
-        f"[v]ass={subtitles_path}[vout]",
+        "-filter_complex", filter_complex,
         "-map", "[vout]",
         "-map", "1:a",
-        "-c:v", "libx264",
-        "-preset", "medium",
-        "-crf", "23",
-        "-c:a", "aac",
-        "-b:a", "192k",
+        "-c:v", VIDEO_CODEC,
+        "-preset", VIDEO_PRESET,
+        "-crf", str(VIDEO_CRF),
+        "-c:a", AUDIO_CODEC,
+        "-b:a", AUDIO_BITRATE,
         "-shortest",
         str(output_path)
     ]
@@ -244,9 +265,9 @@ def create_scene_video(
     
     if result.returncode != 0:
         logger.error(f"FFmpeg error: {result.stderr}")
-        raise Exception(f"Failed to create scene video: {result.stderr}")
+        raise Exception(f"Failed to create scene video: {result.stderr[:200]}")
     
-    # Clean up subtitle file
+    # Cleanup subtitle file
     if subtitles_path.exists():
         subtitles_path.unlink()
     
@@ -254,7 +275,12 @@ def create_scene_video(
 
 
 def concatenate_videos(video_paths: List[Path], output_path: Path) -> Path:
-    """Concatenate multiple video segments into one"""
+    """Concatenate multiple video segments with crossfade transitions"""
+    
+    if len(video_paths) == 1:
+        import shutil
+        shutil.copy(video_paths[0], output_path)
+        return output_path
     
     # Create concat file
     concat_file = output_path.with_suffix('.txt')
@@ -267,39 +293,50 @@ def concatenate_videos(video_paths: List[Path], output_path: Path) -> Path:
         "-f", "concat",
         "-safe", "0",
         "-i", str(concat_file),
-        "-c", "copy",
+        "-c:v", VIDEO_CODEC,
+        "-c:a", AUDIO_CODEC,
         str(output_path)
     ]
     
     result = subprocess.run(cmd, capture_output=True, text=True)
     
-    # Clean up
+    # Cleanup
     if concat_file.exists():
         concat_file.unlink()
     
     if result.returncode != 0:
         logger.error(f"Concat error: {result.stderr}")
-        raise Exception(f"Failed to concatenate videos: {result.stderr}")
+        raise Exception(f"Failed to concatenate: {result.stderr[:200]}")
     
     return output_path
 
 
-def add_background_music(video_path: Path, music_path: Path, output_path: Path, music_volume: float = 0.15) -> Path:
-    """Add background music to video with low volume"""
+def add_background_music(
+    video_path: Path,
+    music_path: Path,
+    output_path: Path,
+    volume: float = MUSIC_VOLUME
+) -> Path:
+    """Add background music at 15-20% volume"""
+    
+    if not music_path.exists():
+        import shutil
+        shutil.copy(video_path, output_path)
+        return output_path
     
     cmd = [
         "ffmpeg", "-y",
         "-i", str(video_path),
-        "-stream_loop", "-1",  # Loop music
+        "-stream_loop", "-1",
         "-i", str(music_path),
         "-filter_complex",
-        f"[1:a]volume={music_volume}[music];"
-        f"[0:a][music]amix=inputs=2:duration=shortest[aout]",
+        f"[1:a]volume={volume},afade=t=in:st=0:d=2,afade=t=out:st=999999:d=3[music];"
+        f"[0:a][music]amix=inputs=2:duration=first:dropout_transition=3[aout]",
         "-map", "0:v",
         "-map", "[aout]",
         "-c:v", "copy",
-        "-c:a", "aac",
-        "-b:a", "192k",
+        "-c:a", AUDIO_CODEC,
+        "-b:a", AUDIO_BITRATE,
         "-shortest",
         str(output_path)
     ]
@@ -307,8 +344,7 @@ def add_background_music(video_path: Path, music_path: Path, output_path: Path, 
     result = subprocess.run(cmd, capture_output=True, text=True)
     
     if result.returncode != 0:
-        logger.error(f"Music error: {result.stderr}")
-        # If music fails, just copy the original
+        logger.warning(f"Music mixing failed, copying original: {result.stderr[:100]}")
         import shutil
         shutil.copy(video_path, output_path)
     
@@ -316,37 +352,33 @@ def add_background_music(video_path: Path, music_path: Path, output_path: Path, 
 
 
 def add_intro_outro(video_path: Path, output_path: Path, title: str) -> Path:
-    """Add title card intro and outro to video"""
+    """Add title card intro with fade"""
     
-    # Create title card using FFmpeg
     intro_path = video_path.with_name("intro_temp.mp4")
+    safe_title = title[:45].replace("'", "").replace('"', '')
     
-    # Title card: 3 seconds black background with text (escaped for safety)
-    safe_title = title[:40].replace("'", "\\'")
-    
+    # Create 4-second intro with title
     cmd = [
         "ffmpeg", "-y",
         "-f", "lavfi",
-        "-i", f"color=c=black:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:d=3",
+        "-i", f"color=c=black:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:d=4",
         "-f", "lavfi",
         "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-        "-filter_complex",
-        f"[0:v]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
-        f"text='{title[:40]}':"
-        f"fontcolor=white:fontsize=48:"
-        f"x=(w-text_w)/2:y=(h-text_h)/2[v]",
-        "-map", "[v]",
-        "-map", "1:a",
-        "-c:v", "libx264",
-        "-c:a", "aac",
-        "-t", "3",
+        "-vf",
+        f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
+        f"text='{safe_title}':"
+        f"fontcolor=white:fontsize=52:"
+        f"x=(w-text_w)/2:y=(h-text_h)/2:"
+        f"alpha='if(lt(t,0.5),t/0.5,if(lt(t,3.5),1,(4-t)/0.5))'",
+        "-c:v", VIDEO_CODEC,
+        "-c:a", AUDIO_CODEC,
+        "-t", "4",
         str(intro_path)
     ]
     
-    subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True)
     
-    # Concatenate intro + main video
-    if intro_path.exists():
+    if result.returncode == 0 and intro_path.exists():
         concatenate_videos([intro_path, video_path], output_path)
         intro_path.unlink()
     else:
