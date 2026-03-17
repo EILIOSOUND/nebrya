@@ -1,0 +1,838 @@
+{
+  "name": "Dossiers Nébrya - Production Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nebrya-production",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Nébrya",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "nebrya-webhook-001"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "rules": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "condition-script",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "generate_script",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Générer Script"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "condition-production",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "launch_production",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Lancer Production"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "switch-action",
+      "name": "Router Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-episode-id",
+              "name": "episode_id",
+              "value": "={{ $json.episode_id }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-title",
+              "name": "title",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-description",
+              "name": "description",
+              "value": "={{ $json.description }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-category",
+              "name": "category",
+              "value": "={{ $json.category }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-tone",
+              "name": "tone",
+              "value": "={{ $json.tone }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-duration",
+              "name": "duration",
+              "value": "={{ $json.duration }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-format",
+              "name": "format",
+              "value": "={{ $json.format }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-script-data",
+      "name": "Préparer Données Script",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [720, 160]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "content": "Tu es un scénariste expert en documentaires paranormaux pour YouTube. Tu écris des scripts captivants de 12-15 minutes avec une narration immersive.\n\nStyle: {{ $json.tone }}\nCatégorie: {{ $json.category }}\nDurée cible: {{ $json.duration }}\nFormat: {{ $json.format }}"
+            },
+            {
+              "content": "=Écris un script complet pour un épisode intitulé \"{{ $json.title }}\".\n\nDescription du cas:\n{{ $json.description }}\n\nLe script doit inclure:\n1. Une accroche captivante (30 secondes)\n2. Introduction du contexte historique\n3. Présentation des témoignages et preuves\n4. Analyse et théories\n5. Conclusion ouverte qui laisse le mystère\n\nFormate le script avec des indications de timing et des notes pour la narration."
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.8,
+          "maxTokens": 4000
+        }
+      },
+      "id": "openai-script",
+      "name": "OpenAI - Générer Script",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [960, 160],
+      "credentials": {
+        "openAiApi": {
+          "id": "VOTRE_CREDENTIAL_OPENAI",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-script",
+              "name": "script",
+              "value": "={{ $json.message.content }}",
+              "type": "string"
+            },
+            {
+              "id": "keep-episode-id",
+              "name": "episode_id",
+              "value": "={{ $('Préparer Données Script').item.json.episode_id }}",
+              "type": "string"
+            },
+            {
+              "id": "keep-title",
+              "name": "title",
+              "value": "={{ $('Préparer Données Script').item.json.title }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-script-result",
+      "name": "Formater Script",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1200, 160]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "prod-episode-id",
+              "name": "episode_id",
+              "value": "={{ $json.episode_id }}",
+              "type": "string"
+            },
+            {
+              "id": "prod-title",
+              "name": "title",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "prod-description",
+              "name": "description",
+              "value": "={{ $json.description }}",
+              "type": "string"
+            },
+            {
+              "id": "prod-category",
+              "name": "category",
+              "value": "={{ $json.category }}",
+              "type": "string"
+            },
+            {
+              "id": "prod-tone",
+              "name": "tone",
+              "value": "={{ $json.tone }}",
+              "type": "string"
+            },
+            {
+              "id": "prod-duration",
+              "name": "duration",
+              "value": "={{ $json.duration }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-production-data",
+      "name": "Préparer Production",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [720, 440]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "content": "Tu es un scénariste expert en documentaires paranormaux. Génère un script de narration pour une vidéo YouTube de {{ $json.duration }}."
+            },
+            {
+              "content": "=Titre: {{ $json.title }}\nDescription: {{ $json.description }}\nCatégorie: {{ $json.category }}\nTon: {{ $json.tone }}\n\nGénère le script de narration complet, optimisé pour la synthèse vocale. Pas d'indications techniques, juste le texte à lire."
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 4000
+        }
+      },
+      "id": "openai-narration",
+      "name": "OpenAI - Script Narration",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [960, 440],
+      "credentials": {
+        "openAiApi": {
+          "id": "VOTRE_CREDENTIAL_OPENAI",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "narration-text",
+              "name": "narration_text",
+              "value": "={{ $json.message.content }}",
+              "type": "string"
+            },
+            {
+              "id": "keep-ep-id",
+              "name": "episode_id",
+              "value": "={{ $('Préparer Production').item.json.episode_id }}",
+              "type": "string"
+            },
+            {
+              "id": "keep-ep-title",
+              "name": "title",
+              "value": "={{ $('Préparer Production').item.json.title }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-narration",
+      "name": "Extraire Narration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1200, 440]
+    },
+    {
+      "parameters": {
+        "resource": "textToSpeech",
+        "model": "eleven_multilingual_v2",
+        "voice": "Daniel",
+        "text": "={{ $json.narration_text }}",
+        "options": {
+          "stability": 0.5,
+          "similarityBoost": 0.75,
+          "style": 0.3
+        }
+      },
+      "id": "elevenlabs-voice",
+      "name": "ElevenLabs - Voix",
+      "type": "n8n-nodes-base.elevenLabs",
+      "typeVersion": 1,
+      "position": [1440, 440],
+      "credentials": {
+        "elevenLabsApi": {
+          "id": "VOTRE_CREDENTIAL_ELEVENLABS",
+          "name": "ElevenLabs API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "VOTRE_FOLDER_ID",
+          "mode": "id"
+        },
+        "name": "={{ $('Extraire Narration').item.json.title }}_audio.mp3",
+        "binaryPropertyName": "data"
+      },
+      "id": "gdrive-upload-audio",
+      "name": "Google Drive - Audio",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1680, 440],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "VOTRE_CREDENTIAL_GDRIVE",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "audio-url",
+              "name": "audio_url",
+              "value": "={{ $json.webViewLink }}",
+              "type": "string"
+            },
+            {
+              "id": "audio-id",
+              "name": "audio_file_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "ep-id-audio",
+              "name": "episode_id",
+              "value": "={{ $('Extraire Narration').item.json.episode_id }}",
+              "type": "string"
+            },
+            {
+              "id": "title-audio",
+              "name": "title",
+              "value": "={{ $('Extraire Narration').item.json.title }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-audio-info",
+      "name": "Info Audio",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1920, 440]
+    },
+    {
+      "parameters": {
+        "content": "## 🎬 Zone Génération Vidéo\n\nCette section est un placeholder pour la génération vidéo.\n\nOptions possibles:\n- **Runway ML** - Génération vidéo AI\n- **Pika Labs** - Vidéo à partir de texte/image\n- **D-ID** - Avatars parlants\n- **Synthesia** - Présentateurs AI\n- **FFmpeg** - Assemblage vidéo/audio\n\nConfigurez selon vos outils de production.",
+        "height": 280,
+        "width": 320
+      },
+      "id": "note-video",
+      "name": "Note - Génération Vidéo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [2160, 340]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-url-placeholder",
+              "name": "video_url",
+              "value": "https://drive.google.com/file/placeholder-video",
+              "type": "string"
+            },
+            {
+              "id": "video-ep-id",
+              "name": "episode_id",
+              "value": "={{ $json.episode_id }}",
+              "type": "string"
+            },
+            {
+              "id": "video-title",
+              "name": "title",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "video-status",
+              "name": "status",
+              "value": "completed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-video-complete",
+      "name": "Marquer Vidéo Complète",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2200, 580]
+    },
+    {
+      "parameters": {
+        "content": "## 📺 Zone Upload YouTube\n\nAjoutez ici le node YouTube pour:\n- Upload de la vidéo finale\n- Configuration titre/description/tags\n- Planification de publication\n\nNécessite OAuth2 YouTube Data API v3",
+        "height": 220,
+        "width": 300
+      },
+      "id": "note-youtube",
+      "name": "Note - YouTube Upload",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [2480, 340]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "yt-url",
+              "name": "youtube_url",
+              "value": "https://youtube.com/watch?v=PLACEHOLDER",
+              "type": "string"
+            },
+            {
+              "id": "yt-ep-id",
+              "name": "episode_id",
+              "value": "={{ $json.episode_id }}",
+              "type": "string"
+            },
+            {
+              "id": "yt-status",
+              "name": "status",
+              "value": "uploaded",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-youtube-url",
+      "name": "URL YouTube",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2520, 580]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://VOTRE_APP_URL/api/production-update",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Webhook-Secret",
+              "value": "VOTRE_WEBHOOK_SECRET"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"episode_id\": \"{{ $json.episode_id }}\",\n  \"status\": \"{{ $json.status }}\",\n  \"youtube_url\": \"{{ $json.youtube_url }}\"\n}",
+        "options": {}
+      },
+      "id": "http-callback",
+      "name": "Callback Nébrya",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2760, 580]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://VOTRE_APP_URL/api/production-update",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Webhook-Secret",
+              "value": "VOTRE_WEBHOOK_SECRET"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"episode_id\": \"{{ $('Formater Script').item.json.episode_id }}\",\n  \"status\": \"script_ready\"\n}",
+        "options": {}
+      },
+      "id": "http-callback-script",
+      "name": "Callback Script Ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 160]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Configuration Requise\n\n**1. Credentials à configurer:**\n- OpenAI API Key\n- ElevenLabs API Key\n- Google Drive OAuth2\n- (Optionnel) YouTube OAuth2\n\n**2. Variables à remplacer:**\n- `VOTRE_APP_URL` → URL de votre Dossiers Nébrya\n- `VOTRE_WEBHOOK_SECRET` → Secret configuré dans les paramètres\n- `VOTRE_FOLDER_ID` → ID du dossier Google Drive\n\n**3. Activer le webhook:**\n- Copier l'URL du webhook après import\n- La coller dans Paramètres → URL du Webhook",
+        "height": 340,
+        "width": 360
+      },
+      "id": "note-config",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-80, 200]
+    },
+    {
+      "parameters": {
+        "content": "## 🔀 Flux de Production\n\n**Route 1: Générer Script**\n1. Reçoit demande de génération\n2. Appelle OpenAI GPT-4o\n3. Formate le script\n4. Callback → status \"script_ready\"\n\n**Route 2: Lancer Production**\n1. Génère script narration\n2. Synthèse vocale ElevenLabs\n3. Upload audio Google Drive\n4. (À configurer) Génération vidéo\n5. (À configurer) Upload YouTube\n6. Callback → status \"uploaded\" + URL",
+        "height": 340,
+        "width": 320
+      },
+      "id": "note-flux",
+      "name": "Flux",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-80, 560]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-error",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-error",
+      "name": "Vérifier Erreur",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3000, 580]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://VOTRE_APP_URL/api/production-update",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Webhook-Secret",
+              "value": "VOTRE_WEBHOOK_SECRET"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"episode_id\": \"{{ $('URL YouTube').item.json.episode_id }}\",\n  \"status\": \"failed\"\n}",
+        "options": {}
+      },
+      "id": "http-callback-error",
+      "name": "Callback Erreur",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3240, 480]
+    },
+    {
+      "parameters": {},
+      "id": "noop-success",
+      "name": "Succès",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [3240, 680]
+    }
+  ],
+  "connections": {
+    "Webhook Nébrya": {
+      "main": [
+        [
+          {
+            "node": "Router Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router Action": {
+      "main": [
+        [
+          {
+            "node": "Préparer Données Script",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Préparer Production",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer Données Script": {
+      "main": [
+        [
+          {
+            "node": "OpenAI - Générer Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - Générer Script": {
+      "main": [
+        [
+          {
+            "node": "Formater Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formater Script": {
+      "main": [
+        [
+          {
+            "node": "Callback Script Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer Production": {
+      "main": [
+        [
+          {
+            "node": "OpenAI - Script Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - Script Narration": {
+      "main": [
+        [
+          {
+            "node": "Extraire Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire Narration": {
+      "main": [
+        [
+          {
+            "node": "ElevenLabs - Voix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ElevenLabs - Voix": {
+      "main": [
+        [
+          {
+            "node": "Google Drive - Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive - Audio": {
+      "main": [
+        [
+          {
+            "node": "Info Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Info Audio": {
+      "main": [
+        [
+          {
+            "node": "Marquer Vidéo Complète",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marquer Vidéo Complète": {
+      "main": [
+        [
+          {
+            "node": "URL YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "URL YouTube": {
+      "main": [
+        [
+          {
+            "node": "Callback Nébrya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback Nébrya": {
+      "main": [
+        [
+          {
+            "node": "Vérifier Erreur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vérifier Erreur": {
+      "main": [
+        [
+          {
+            "node": "Callback Erreur",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Succès",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "Dossiers Nébrya",
+      "createdAt": "2026-02-19T00:00:00.000Z",
+      "updatedAt": "2026-02-19T00:00:00.000Z"
+    },
+    {
+      "name": "YouTube Automation",
+      "createdAt": "2026-02-19T00:00:00.000Z",
+      "updatedAt": "2026-02-19T00:00:00.000Z"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2026-02-19T00:00:00.000Z",
+  "versionId": "1"
+}
