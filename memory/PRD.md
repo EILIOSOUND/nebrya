@@ -40,6 +40,12 @@ Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - 
 - ✅ Production update callback with webhook secret validation
 - ✅ Activity logging system
 - ✅ Dashboard statistics API
+- ✅ **FULL PRODUCTION PIPELINE**:
+  - Script generation with GPT-4o (fact-based, scene-structured)
+  - Voice synthesis with ElevenLabs (French, deep storytelling)
+  - Image generation with DALL-E (cinematic, dark style)
+  - Video assembly with FFmpeg (Ken Burns, subtitles, music)
+  - YouTube metadata generation (SEO-optimized)
 
 ### Frontend
 - ✅ Login/Register pages with French UI
@@ -47,6 +53,7 @@ Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - 
 - ✅ Episodes list with search, filter, status badges
 - ✅ Create episode form with category/tone selectors
 - ✅ Episode detail page with edit dialog
+- ✅ **Production Panel** with real-time progress tracking
 - ✅ Settings page with webhook configuration
 - ✅ History page with activity timeline
 - ✅ Responsive sidebar navigation

@@ -21,6 +21,7 @@ import {
   DialogFooter,
 } from '../components/ui/dialog';
 import StatusBadge from '../components/StatusBadge';
+import ProductionPanel from '../components/ProductionPanel';
 import {
   ArrowLeft,
   Calendar,
@@ -337,6 +338,9 @@ const EpisodeDetail = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Production Panel */}
+      <ProductionPanel episode={episode} onUpdate={fetchEpisode} />
 
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>

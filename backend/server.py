@@ -1,13 +1,15 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Request
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Request, BackgroundTasks
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import asyncio
 from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr
-from typing import List, Optional
+from typing import List, Optional, Dict
 import uuid
 from datetime import datetime, timezone, timedelta
 import bcrypt
@@ -622,6 +624,314 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
 @api_router.get("/")
 async def root():
     return {"message": "Dossiers Nébrya API", "version": "1.0.0"}
+
+# ============ FULL PRODUCTION ENDPOINTS ============
+
+# Store active production jobs in memory (in production, use Redis)
+active_productions: Dict[str, dict] = {}
+
+@api_router.post("/episodes/{episode_id}/start-full-production")
+async def start_full_production(
+    episode_id: str,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(get_current_user)
+):
+    """Start complete automated video production pipeline"""
+    
+    episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
+    if not episode:
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+    
+    # Check if production is already running
+    if episode_id in active_productions:
+        job = active_productions[episode_id]
+        if job.get("status") == "running":
+            return {"message": "Production déjà en cours", "job": job}
+    
+    # Store job reference
+    active_productions[episode_id] = {
+        "status": "running",
+        "progress": 0,
+        "current_step": "Initialisation...",
+        "error": None
+    }
+    
+    # Update episode status
+    await db.episodes.update_one(
+        {"id": episode_id},
+        {"$set": {"status": "producing", "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    await log_activity(
+        action="full_production_started",
+        entity_type="episode",
+        entity_id=episode_id,
+        entity_title=episode["title"],
+        user_id=current_user["id"],
+        user_name=current_user["name"]
+    )
+    
+    # Start background production
+    background_tasks.add_task(run_full_production, episode, current_user)
+    
+    return {"message": "Production complète lancée", "episode_id": episode_id}
+
+
+async def run_full_production(episode: dict, user: dict):
+    """Execute the full production pipeline in background"""
+    from services.production_service import production_service, ProductionJob, AUDIO_DIR, IMAGES_DIR, VIDEOS_DIR, MUSIC_DIR
+    from services.video_assembly import (
+        create_scene_video, concatenate_videos, 
+        add_background_music, add_intro_outro
+    )
+    
+    # Create job from episode data
+    job = ProductionJob(
+        episode_id=episode["id"],
+        title=episode["title"],
+        description=episode["description"],
+        category=episode["category"],
+        tone=episode["tone"],
+        duration=episode["duration"],
+        format=episode["format"],
+        status="running",
+        progress=0,
+        current_step="Initialisation..."
+    )
+    
+    try:
+        # Update progress helper
+        def update_progress(progress: int, step: str):
+            active_productions[job.episode_id] = {
+                "status": "running",
+                "progress": progress,
+                "current_step": step,
+                "error": None
+            }
+        
+        # Step 1: Generate script (10%)
+        update_progress(5, "Génération du script avec GPT-4o...")
+        job.script = await production_service.generate_script(job)
+        update_progress(10, "Script généré")
+        
+        # Step 2: Parse scenes (15%)
+        update_progress(15, "Analyse des scènes...")
+        target_minutes = int(job.duration.split('-')[0]) if '-' in job.duration else 12
+        job.scenes = production_service.parse_scenes(job.script, target_minutes)
+        update_progress(20, f"{len(job.scenes)} scènes identifiées")
+        
+        # Step 3: Generate voice for each scene (20-50%)
+        update_progress(25, "Génération de la narration vocale...")
+        for i, scene in enumerate(job.scenes):
+            progress = 25 + (i / len(job.scenes)) * 25
+            update_progress(int(progress), f"Voix scène {i+1}/{len(job.scenes)}...")
+            
+            audio_path = AUDIO_DIR / f"{job.episode_id}_scene_{i}.mp3"
+            await production_service.generate_voice(scene.text, audio_path)
+            scene.audio_path = str(audio_path)
+        
+        update_progress(50, "Narration vocale terminée")
+        
+        # Step 4: Generate images for each scene (50-75%)
+        update_progress(55, "Génération des images...")
+        for i, scene in enumerate(job.scenes):
+            progress = 50 + (i / len(job.scenes)) * 25
+            update_progress(int(progress), f"Image scène {i+1}/{len(job.scenes)}...")
+            
+            image_path = IMAGES_DIR / f"{job.episode_id}_scene_{i}.png"
+            await production_service.generate_image(scene.image_prompt, image_path)
+            scene.image_path = str(image_path)
+        
+        update_progress(75, "Images générées")
+        
+        # Step 5: Create scene videos (75-90%)
+        update_progress(78, "Assemblage des scènes vidéo...")
+        scene_videos = []
+        for i, scene in enumerate(job.scenes):
+            progress = 75 + (i / len(job.scenes)) * 15
+            update_progress(int(progress), f"Vidéo scène {i+1}/{len(job.scenes)}...")
+            
+            scene_video_path = VIDEOS_DIR / f"{job.episode_id}_scene_{i}.mp4"
+            create_scene_video(
+                Path(scene.image_path),
+                Path(scene.audio_path),
+                scene_video_path,
+                scene.text,
+                i
+            )
+            scene_videos.append(scene_video_path)
+        
+        update_progress(90, "Scènes vidéo créées")
+        
+        # Step 6: Concatenate all scenes
+        update_progress(92, "Fusion des scènes...")
+        concat_video = VIDEOS_DIR / f"{job.episode_id}_concat.mp4"
+        concatenate_videos(scene_videos, concat_video)
+        
+        # Step 7: Add background music
+        update_progress(94, "Ajout de la musique d'ambiance...")
+        music_path = MUSIC_DIR / "ambient_dark.mp3"
+        with_music_video = VIDEOS_DIR / f"{job.episode_id}_music.mp4"
+        if music_path.exists():
+            add_background_music(concat_video, music_path, with_music_video, music_volume=0.12)
+        else:
+            import shutil
+            shutil.copy(concat_video, with_music_video)
+        
+        # Step 8: Add intro/outro
+        update_progress(96, "Ajout de l'introduction...")
+        final_video = VIDEOS_DIR / f"{job.episode_id}_final.mp4"
+        add_intro_outro(with_music_video, final_video, job.title)
+        
+        job.video_path = str(final_video)
+        
+        # Step 9: Generate YouTube metadata
+        update_progress(98, "Génération des métadonnées YouTube...")
+        yt_title, yt_desc, yt_tags = await production_service.generate_youtube_metadata(job)
+        job.youtube_title = yt_title
+        job.youtube_description = yt_desc
+        job.youtube_tags = yt_tags
+        
+        # Update database
+        await db.episodes.update_one(
+            {"id": job.episode_id},
+            {"$set": {
+                "status": "completed",
+                "video_path": job.video_path,
+                "script": job.script,
+                "youtube_metadata": {
+                    "title": job.youtube_title,
+                    "description": job.youtube_description,
+                    "tags": job.youtube_tags
+                },
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        # Log success
+        await log_activity(
+            action="full_production_completed",
+            entity_type="episode",
+            entity_id=job.episode_id,
+            entity_title=job.title,
+            user_id=user["id"],
+            user_name=user["name"]
+        )
+        
+        # Update final status
+        active_productions[job.episode_id] = {
+            "status": "completed",
+            "progress": 100,
+            "current_step": "Production terminée!",
+            "video_path": job.video_path,
+            "youtube_metadata": {
+                "title": job.youtube_title,
+                "description": job.youtube_description,
+                "tags": job.youtube_tags
+            },
+            "error": None
+        }
+        
+        # Cleanup temp files
+        for vp in scene_videos:
+            if vp.exists():
+                vp.unlink()
+        if concat_video.exists():
+            concat_video.unlink()
+        if with_music_video.exists() and with_music_video != final_video:
+            with_music_video.unlink()
+        
+    except Exception as e:
+        logger.error(f"Production error for {job.episode_id}: {str(e)}")
+        
+        # Update error status
+        active_productions[job.episode_id] = {
+            "status": "failed",
+            "progress": active_productions.get(job.episode_id, {}).get("progress", 0),
+            "current_step": "Erreur",
+            "error": str(e)
+        }
+        
+        # Update database
+        await db.episodes.update_one(
+            {"id": job.episode_id},
+            {"$set": {
+                "status": "failed",
+                "production_error": str(e),
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        await log_activity(
+            action="full_production_failed",
+            entity_type="episode",
+            entity_id=job.episode_id,
+            entity_title=f"{job.title} - {str(e)[:50]}",
+            user_id=user["id"],
+            user_name=user["name"]
+        )
+
+
+@api_router.get("/episodes/{episode_id}/production-status")
+async def get_production_status(episode_id: str, current_user: dict = Depends(get_current_user)):
+    """Get current production status and progress"""
+    if episode_id in active_productions:
+        return active_productions[episode_id]
+    
+    # Check database for completed production
+    episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
+    if not episode:
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+    
+    if episode.get("video_path"):
+        return {
+            "status": "completed",
+            "progress": 100,
+            "current_step": "Production terminée",
+            "video_path": episode.get("video_path"),
+            "youtube_metadata": episode.get("youtube_metadata"),
+            "error": None
+        }
+    
+    return {
+        "status": episode.get("status", "draft"),
+        "progress": 0,
+        "current_step": "Non démarrée",
+        "error": episode.get("production_error")
+    }
+
+
+@api_router.get("/episodes/{episode_id}/download-video")
+async def download_video(episode_id: str, current_user: dict = Depends(get_current_user)):
+    """Download the produced video file"""
+    episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
+    if not episode:
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+    
+    video_path = episode.get("video_path")
+    if not video_path or not Path(video_path).exists():
+        raise HTTPException(status_code=404, detail="Vidéo non disponible")
+    
+    filename = f"{episode['title'][:50].replace(' ', '_')}.mp4"
+    
+    return FileResponse(
+        video_path,
+        media_type="video/mp4",
+        filename=filename
+    )
+
+
+@api_router.get("/episodes/{episode_id}/script")
+async def get_episode_script(episode_id: str, current_user: dict = Depends(get_current_user)):
+    """Get the generated script for an episode"""
+    episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
+    if not episode:
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+    
+    return {
+        "script": episode.get("script", ""),
+        "youtube_metadata": episode.get("youtube_metadata", {})
+    }
 
 # Include router
 app.include_router(api_router)
