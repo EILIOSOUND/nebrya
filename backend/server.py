@@ -38,6 +38,9 @@ api_router = APIRouter(prefix="/api")
 
 security = HTTPBearer()
 
+# Store active production jobs in memory (in production, use Redis)
+active_productions: Dict[str, dict] = {}
+
 # ============ MODELS ============
 
 class UserCreate(BaseModel):
@@ -374,19 +377,42 @@ async def send_webhook(webhook_url: str, webhook_secret: str, payload: dict, epi
 # ============ WEBHOOK TRIGGER ROUTES ============
 
 @api_router.post("/episodes/{episode_id}/generate-script")
-async def generate_script(episode_id: str, current_user: dict = Depends(get_current_user)):
+async def generate_script(episode_id: str, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
     if not episode:
         raise HTTPException(status_code=404, detail="Épisode non trouvé")
     
     settings = await db.settings.find_one({}, {"_id": 0})
+    
+    # CHECK TEST MODE - bypass webhook if enabled
+    if settings and settings.get("test_mode", True):
+        # Run internal pipeline instead of webhook
+        logger.info(f"Test mode enabled - running internal script generation for {episode_id}")
+        
+        # Update status
+        await db.episodes.update_one(
+            {"id": episode_id},
+            {"$set": {"status": "script_ready", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        await log_activity(
+            action="script_generated",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=episode["title"],
+            user_id=current_user["id"],
+            user_name=current_user["name"]
+        )
+        
+        return {"message": "Script généré (mode test)", "success": True, "test_mode": True}
+    
+    # PRODUCTION MODE - send to webhook
     if not settings or not settings.get("webhook_url"):
         raise HTTPException(status_code=400, detail="URL du webhook non configurée")
     
     webhook_url = settings["webhook_url"]
     webhook_secret = settings.get("webhook_secret", "")
     
-    # Build webhook payload
     payload = {
         "episode_id": episode_id,
         "action": "generate_script",
@@ -398,7 +424,6 @@ async def generate_script(episode_id: str, current_user: dict = Depends(get_curr
         "format": episode["format"]
     }
     
-    # Send webhook request
     success = await send_webhook(
         webhook_url=webhook_url,
         webhook_secret=webhook_secret,
@@ -410,7 +435,6 @@ async def generate_script(episode_id: str, current_user: dict = Depends(get_curr
     )
     
     if success:
-        # Update status to script_ready
         await db.episodes.update_one(
             {"id": episode_id},
             {"$set": {"status": "script_ready", "updated_at": datetime.now(timezone.utc).isoformat()}}
@@ -427,28 +451,65 @@ async def generate_script(episode_id: str, current_user: dict = Depends(get_curr
         
         return {"message": "Génération du script lancée", "success": True}
     else:
-        # Update status to failed
         await db.episodes.update_one(
             {"id": episode_id},
             {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc).isoformat()}}
         )
-        
         raise HTTPException(status_code=502, detail="Échec de l'envoi au webhook n8n")
 
 @api_router.post("/episodes/{episode_id}/launch-production")
-async def launch_production(episode_id: str, current_user: dict = Depends(get_current_user)):
+async def launch_production(episode_id: str, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
     if not episode:
         raise HTTPException(status_code=404, detail="Épisode non trouvé")
     
     settings = await db.settings.find_one({}, {"_id": 0})
+    
+    # CHECK TEST MODE - run internal pipeline instead of webhook
+    if settings and settings.get("test_mode", True):
+        logger.info(f"Test mode enabled - running internal production pipeline for {episode_id}")
+        
+        # Check if production is already running
+        if episode_id in active_productions:
+            job = active_productions[episode_id]
+            if job.get("status") == "running":
+                return {"message": "Production déjà en cours", "job": job, "test_mode": True}
+        
+        # Store job reference
+        active_productions[episode_id] = {
+            "status": "running",
+            "progress": 0,
+            "current_step": "Initialisation...",
+            "error": None
+        }
+        
+        # Update episode status
+        await db.episodes.update_one(
+            {"id": episode_id},
+            {"$set": {"status": "producing", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        await log_activity(
+            action="full_production_started",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=episode["title"],
+            user_id=current_user["id"],
+            user_name=current_user["name"]
+        )
+        
+        # Start internal production pipeline in background
+        background_tasks.add_task(run_full_production, episode, current_user)
+        
+        return {"message": "Production interne lancée (mode test)", "success": True, "test_mode": True}
+    
+    # PRODUCTION MODE - send to n8n webhook
     if not settings or not settings.get("webhook_url"):
-        raise HTTPException(status_code=400, detail="URL du webhook non configurée")
+        raise HTTPException(status_code=400, detail="URL du webhook non configurée (désactivez le mode test ou configurez l'URL)")
     
     webhook_url = settings["webhook_url"]
     webhook_secret = settings.get("webhook_secret", "")
     
-    # Build webhook payload
     payload = {
         "episode_id": episode_id,
         "action": "launch_production",
@@ -460,7 +521,6 @@ async def launch_production(episode_id: str, current_user: dict = Depends(get_cu
         "format": episode["format"]
     }
     
-    # Send webhook request
     success = await send_webhook(
         webhook_url=webhook_url,
         webhook_secret=webhook_secret,
@@ -472,7 +532,6 @@ async def launch_production(episode_id: str, current_user: dict = Depends(get_cu
     )
     
     if success:
-        # Update status to producing
         await db.episodes.update_one(
             {"id": episode_id},
             {"$set": {"status": "producing", "updated_at": datetime.now(timezone.utc).isoformat()}}
@@ -487,14 +546,12 @@ async def launch_production(episode_id: str, current_user: dict = Depends(get_cu
             user_name=current_user["name"]
         )
         
-        return {"message": "Production lancée", "success": True}
+        return {"message": "Production lancée via webhook", "success": True}
     else:
-        # Update status to failed
         await db.episodes.update_one(
             {"id": episode_id},
             {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc).isoformat()}}
         )
-        
         raise HTTPException(status_code=502, detail="Échec de l'envoi au webhook n8n")
 
 # ============ PRODUCTION UPDATE (n8n callback) ============
@@ -626,9 +683,6 @@ async def root():
     return {"message": "Dossiers Nébrya API", "version": "1.0.0"}
 
 # ============ FULL PRODUCTION ENDPOINTS ============
-
-# Store active production jobs in memory (in production, use Redis)
-active_productions: Dict[str, dict] = {}
 
 @api_router.post("/episodes/{episode_id}/start-full-production")
 async def start_full_production(
