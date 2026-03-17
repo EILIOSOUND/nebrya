@@ -827,7 +827,7 @@ async def run_full_production(episode: dict, user: dict):
         music_path = MUSIC_DIR / "ambient_dark.mp3"
         with_music_video = VIDEOS_DIR / f"{job.episode_id}_music.mp4"
         if music_path.exists():
-            add_background_music(concat_video, music_path, with_music_video, music_volume=0.12)
+            add_background_music(concat_video, music_path, with_music_video, volume=0.17)
         else:
             import shutil
             shutil.copy(concat_video, with_music_video)
