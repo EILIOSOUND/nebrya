@@ -89,32 +89,25 @@ const ProductionPanel = ({ episode, onUpdate }) => {
     }
   };
 
-  const downloadVideo = async () => {
+  const downloadVideo = () => {
     const token = localStorage.getItem('nebrya_token');
     const url = `${API_BASE}/api/episodes/${episode.id}/download-video`;
 
-    try {
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const downloadUrl = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = downloadUrl;
-        a.download = `${episode.title.slice(0, 30)}.mp4`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.URL.revokeObjectURL(downloadUrl);
-        toast.success('Téléchargement démarré');
-      } else {
-        toast.error('Vidéo non disponible');
-      }
-    } catch (error) {
-      toast.error('Erreur de téléchargement');
-    }
+    // Create a hidden form to submit with auth header workaround
+    // Or use window.open with token in URL (less secure but works)
+    
+    // Best approach: Create a temporary download link via backend
+    const downloadUrl = `${url}?token=${encodeURIComponent(token)}`;
+    
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = `${episode.title.slice(0, 30).replace(/[^a-zA-Z0-9]/g, '_')}.mp4`;
+    a.target = '_blank';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    
+    toast.success('Téléchargement lancé');
   };
 
   const getStepIcon = (step) => {

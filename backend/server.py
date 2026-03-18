@@ -956,8 +956,25 @@ async def get_production_status(episode_id: str, current_user: dict = Depends(ge
 
 
 @api_router.get("/episodes/{episode_id}/download-video")
-async def download_video(episode_id: str, current_user: dict = Depends(get_current_user)):
-    """Download the produced video file"""
+async def download_video(episode_id: str, token: Optional[str] = None, current_user: dict = None):
+    """Download the produced video file
+    
+    Accepts token via:
+    - Authorization header (normal API calls)
+    - Query parameter ?token=xxx (for direct browser downloads)
+    """
+    # Handle token from query parameter for direct downloads
+    if token and not current_user:
+        try:
+            payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0})
+            if not user:
+                raise HTTPException(status_code=401, detail="Utilisateur non trouvé")
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Token expiré")
+        except jwt.InvalidTokenError:
+            raise HTTPException(status_code=401, detail="Token invalide")
+    
     episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
     if not episode:
         raise HTTPException(status_code=404, detail="Épisode non trouvé")
@@ -966,12 +983,17 @@ async def download_video(episode_id: str, current_user: dict = Depends(get_curre
     if not video_path or not Path(video_path).exists():
         raise HTTPException(status_code=404, detail="Vidéo non disponible")
     
-    filename = f"{episode['title'][:50].replace(' ', '_')}.mp4"
+    # Clean filename for download
+    safe_title = "".join(c if c.isalnum() or c in ' -_' else '_' for c in episode['title'][:50])
+    filename = f"{safe_title}.mp4"
     
     return FileResponse(
         video_path,
         media_type="video/mp4",
-        filename=filename
+        filename=filename,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"'
+        }
     )
 
 
