@@ -1,6 +1,6 @@
 # Dossiers Nébrya - PRD (Product Requirements Document)
 
-## Dernière mise à jour : 17 Mars 2026
+## Dernière mise à jour : 18 Mars 2026
 
 ## Original Problem Statement
 Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - a YouTube automation control system for producing 12–15 minute paranormal documentary episodes.
@@ -94,7 +94,13 @@ ELEVENLABS_API_KEY=sk_7de0bb66b43adf3c452ae1cf9e9eecfa136b189e166b92f5
 
 ---
 
-## Bugs Corrigés (17 Mars 2026)
+## Bugs Corrigés
+
+### 18 Mars 2026
+1. ✅ `ffprobe` manquant → réinstallé FFmpeg
+2. ✅ Téléchargement vidéo bloqué à 0% → ajout support token via URL query param
+
+### 17 Mars 2026
 1. ✅ Mode test ignoré → webhook appelé même en test mode → **CORRIGÉ**
 2. ✅ Paramètre `music_volume` incorrect → `volume` → **CORRIGÉ**
 
