@@ -1,9 +1,9 @@
-# Dossiers Nébrya - PRD (Product Requirements Document)
+# Dossiers Nebrya - PRD (Product Requirements Document)
 
-## Dernière mise à jour : 18 Mars 2026
+## Derniere mise a jour : 19 Mars 2026
 
 ## Original Problem Statement
-Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - a YouTube automation control system for producing 12–15 minute paranormal documentary episodes.
+Build a production-ready full-stack SaaS application named "Dossiers Nebrya" - a YouTube automation control system for producing 12-15 minute paranormal documentary episodes.
 
 ## User Personas
 - **Content Creator (Admin)**: YouTube creators who produce paranormal documentary content and need to automate their production workflow.
@@ -12,7 +12,7 @@ Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - 
 1. **Authentication**: JWT-based login/register with secure password hashing
 2. **Dashboard**: Episode metrics, production queue, activity log
 3. **Episode Management**: Full CRUD with status workflow
-4. **Production Pipeline**: Automated video production (Script → Voice → Images → Video)
+4. **Production Pipeline**: Automated video production (Script -> Voice -> Images -> Video)
 5. **Settings**: Configuration for webhooks and test mode
 6. **French UI**: All interface text in French
 
@@ -34,39 +34,44 @@ Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - 
 
 ---
 
-## What's Been Implemented ✅
+## What's Been Implemented
 
 ### Backend
-- ✅ JWT authentication with bcrypt password hashing
-- ✅ Episode CRUD with status workflow (draft → script_ready → producing → completed → uploaded → failed)
-- ✅ Settings API for webhook configuration
-- ✅ Production update callback with webhook secret validation
-- ✅ Activity logging system
-- ✅ Dashboard statistics API
+- JWT authentication with bcrypt password hashing
+- Episode CRUD with status workflow (draft -> script_ready -> producing -> completed -> uploaded -> failed)
+- Settings API for webhook configuration
+- Production update callback with webhook secret validation
+- Activity logging system
+- Dashboard statistics API
 
 ### Full Production Pipeline (Internal - No n8n required)
-- ✅ **Script Generation**: GPT-4o (factual, documentary style, structured in scenes)
-- ✅ **Voice Synthesis**: ElevenLabs (eleven_multilingual_v2, voice Thomas FR, stability 0.5, similarity 0.75)
-- ✅ **Image Generation**: DALL-E (gpt-image-1, cinematic dark style, 16:9)
-- ✅ **Video Assembly**: FFmpeg (Ken Burns slow zoom, fade transitions, 1920x1080 MP4 H264)
-- ✅ **Subtitles**: TikTok style (Montserrat Bold, white + black stroke, auto-sync)
-- ✅ **Background Music**: Ambient dark (17% volume)
-- ✅ **YouTube Metadata**: Auto-generated title/description/tags SEO
+- **Script Generation**: GPT-4o (factual, documentary style, structured in scenes)
+- **Voice Synthesis**: ElevenLabs (eleven_multilingual_v2, voice Thomas FR, stability 0.5, similarity 0.75)
+- **Image Generation**: DALL-E (gpt-image-1, cinematic dark style, 16:9)
+- **Video Assembly**: FFmpeg (Ken Burns slow zoom, fade transitions, 1920x1080 MP4 H264)
+- **Subtitles**: TikTok style (Montserrat Bold, white + black stroke, auto-sync)
+- **Background Music**: Ambient dark (17% volume)
+- **YouTube Metadata**: Auto-generated title/description/tags SEO
+
+### FFmpeg Permanent Fix (19 Mars 2026)
+- **server.py startup event**: Auto-installs ffmpeg/ffprobe if missing at every server boot
+- **video_assembly.py _ensure_ffmpeg()**: Guard function before all ffprobe/ffmpeg calls
+- **video_assembly.py _run_ffmpeg()**: Wrapper with -threads 2 and nice -n 15 for CPU limiting
 
 ### Test Mode Feature
-- ✅ When `test_mode: true` → bypasses webhook, runs internal pipeline
-- ✅ When `test_mode: false` → sends to n8n webhook URL
+- When `test_mode: true` -> bypasses webhook, runs internal pipeline
+- When `test_mode: false` -> sends to n8n webhook URL
 
 ### Frontend
-- ✅ Login/Register pages with French UI
-- ✅ Dashboard with bento-grid metrics layout
-- ✅ Episodes list with search, filter, status badges
-- ✅ Create episode form with category/tone selectors
-- ✅ Episode detail page with edit dialog
-- ✅ **Production Panel** with real-time progress tracking
-- ✅ Settings page with webhook configuration + test mode toggle
-- ✅ History page with activity timeline
-- ✅ Responsive sidebar navigation
+- Login/Register pages with French UI
+- Dashboard with bento-grid metrics layout
+- Episodes list with search, filter, status badges
+- Create episode form with category/tone selectors
+- Episode detail page with edit dialog
+- **Production Panel** with real-time progress tracking
+- Settings page with webhook configuration + test mode toggle
+- History page with activity timeline
+- Responsive sidebar navigation
 
 ---
 
@@ -77,51 +82,57 @@ Build a production-ready full-stack SaaS application named "Dossiers Nébrya" - 
 MONGO_URL="mongodb://localhost:27017"
 DB_NAME="test_database"
 CORS_ORIGINS="*"
-EMERGENT_LLM_KEY=sk-emergent-dDeFa584cE34a39279
-ELEVENLABS_API_KEY=sk_7de0bb66b43adf3c452ae1cf9e9eecfa136b189e166b92f5
+EMERGENT_LLM_KEY=sk-emergent-...
+ELEVENLABS_API_KEY=sk_...
 ```
 
 ### Production Pipeline Settings
 | Composant | Configuration |
 |-----------|---------------|
-| LLM | GPT-4o, documentaire factuel, structuré en scènes |
+| LLM | GPT-4o, documentaire factuel, structure en scenes |
 | Voix | ElevenLabs eleven_multilingual_v2, voix Thomas (FR), stability 0.5, similarity 0.75 |
-| Images | DALL-E gpt-image-1, style cinématique sombre, 16:9 |
-| Vidéo | FFmpeg, Ken Burns (zoom lent), fade in/out, 1920x1080 MP4 H264 |
+| Images | DALL-E gpt-image-1, style cinematique sombre, 16:9 |
+| Video | FFmpeg, Ken Burns (zoom lent), fade in/out, 1920x1080 MP4 H264 |
 | Sous-titres | TikTok style, Montserrat Bold, blanc + contour noir, sync auto |
 | Musique | Volume 17%, ambient dark |
-| YouTube | Titre/description/tags SEO auto-générés |
+| YouTube | Titre/description/tags SEO auto-generes |
 
 ---
 
-## Bugs Corrigés
+## Bugs Corriges
+
+### 19 Mars 2026
+1. **P0 FIXED**: `ffprobe` manquant -> Solution permanente avec startup event + guard function
+2. **P1 FIXED**: Haute consommation CPU FFmpeg -> Limite threads=2 + nice -n 15
 
 ### 18 Mars 2026
-1. ✅ `ffprobe` manquant → réinstallé FFmpeg
-2. ✅ Téléchargement vidéo bloqué à 0% → ajout support token via URL query param
+1. `ffprobe` manquant -> reinstalle FFmpeg (temporaire)
+2. Telechargement video bloque a 0% -> ajout support token via URL query param
 
 ### 17 Mars 2026
-1. ✅ Mode test ignoré → webhook appelé même en test mode → **CORRIGÉ**
-2. ✅ Paramètre `music_volume` incorrect → `volume` → **CORRIGÉ**
+1. Mode test ignore -> webhook appele meme en test mode -> CORRIGE
+2. Parametre `music_volume` incorrect -> `volume` -> CORRIGE
 
 ---
 
 ## Prioritized Backlog
 
 ### P0 (Prochaine session)
-- [ ] Tester une production complète de bout en bout
-- [ ] Vérifier la qualité de la vidéo générée
-- [ ] Ajouter l'upload YouTube automatique (OAuth2)
+- [x] Corriger ffprobe manquant (solution permanente)
+- [x] Optimiser consommation CPU FFmpeg
+- [ ] Tester une production complete de bout en bout
+- [ ] Verifier la qualite de la video generee
 
 ### P1 (High Priority)
-- [ ] Sélecteur de voix ElevenLabs dans les paramètres
-- [ ] Prévisualisation du script généré avant production
-- [ ] Indicateur de coût estimé (tokens GPT + minutes ElevenLabs)
+- [ ] Upload YouTube automatique (OAuth2 + Emergent Google Auth)
+- [ ] Previsualisation du script genere avant production
+- [ ] Selecteur de voix ElevenLabs dans les parametres
+- [ ] Indicateur de cout estime (tokens GPT + minutes ElevenLabs)
 
 ### P2 (Medium Priority)
 - [ ] Rate limiting sur les endpoints
-- [ ] Batch operations sur les épisodes
-- [ ] Export des logs d'activité
+- [ ] Batch operations sur les episodes
+- [ ] Export des logs d'activite
 - [ ] Graphiques Recharts sur le dashboard
 
 ### P3 (Low Priority)
@@ -130,12 +141,12 @@ ELEVENLABS_API_KEY=sk_7de0bb66b43adf3c452ae1cf9e9eecfa136b189e166b92f5
 
 ---
 
-## Fichiers Clés
+## Fichiers Cles
 
 ### Backend
-- `/app/backend/server.py` - API principale
+- `/app/backend/server.py` - API principale + startup ffmpeg check
 - `/app/backend/services/production_service.py` - Pipeline de production (GPT, ElevenLabs, DALL-E)
-- `/app/backend/services/video_assembly.py` - Assemblage vidéo FFmpeg
+- `/app/backend/services/video_assembly.py` - Assemblage video FFmpeg avec guards et CPU limiting
 - `/app/backend/.env` - Variables d'environnement
 
 ### Frontend
@@ -144,17 +155,16 @@ ELEVENLABS_API_KEY=sk_7de0bb66b43adf3c452ae1cf9e9eecfa136b189e166b92f5
 - `/app/frontend/src/components/ProductionPanel.js` - UI de production
 - `/app/frontend/src/lib/api.js` - Client API
 
-### Assets
-- `/app/backend/production_assets/audio/` - Fichiers audio générés
-- `/app/backend/production_assets/images/` - Images générées
-- `/app/backend/production_assets/videos/` - Vidéos générées
-- `/app/backend/production_assets/music/ambient_dark.mp3` - Musique d'ambiance
+### Tests
+- `/app/backend/tests/test_api_and_ffmpeg.py` - Tests regression API + FFmpeg
 
 ---
 
 ## Notes pour la reprise
 
 1. **L'application fonctionne** - Login/Dashboard/Episodes/Settings OK
-2. **Le pipeline est configuré** - GPT-4o, ElevenLabs, DALL-E, FFmpeg
-3. **Mode test activé** - Les productions utilisent le pipeline interne (pas de webhook n8n)
-4. **Prochaine étape** - Tester une production complète sur un nouvel épisode
+2. **Le pipeline est configure** - GPT-4o, ElevenLabs, DALL-E, FFmpeg
+3. **Mode test active** - Les productions utilisent le pipeline interne (pas de webhook n8n)
+4. **FFmpeg fix permanent** - Auto-install au demarrage + guard avant chaque appel
+5. **CPU optimise** - FFmpeg limite a 2 threads avec priorite basse (nice -n 15)
+6. **Prochaine etape** - Tester une production complete sur un nouvel episode
