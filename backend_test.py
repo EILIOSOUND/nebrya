@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 
 class NebraAPITester:
-    def __init__(self, base_url="https://nebrya-studio.preview.emergentagent.com"):
+    def __init__(self, base_url="https://paranormal-docs-1.preview.emergentagent.com"):
         self.base_url = base_url
         self.api_base = f"{base_url}/api"
         self.token = None
