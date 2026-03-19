@@ -9,12 +9,44 @@ Video Assembly Service - FFmpeg-based video production
 """
 
 import subprocess
+import shutil
 import logging
 from pathlib import Path
 from typing import List
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
+
+# Maximum FFmpeg threads to prevent CPU overload
+FFMPEG_THREADS = 2
+
+
+def _ensure_ffmpeg():
+    """Verify ffmpeg/ffprobe are available; install if missing."""
+    if shutil.which("ffprobe") and shutil.which("ffmpeg"):
+        return
+    logger.warning("ffmpeg/ffprobe missing — installing now")
+    subprocess.run(["apt-get", "update", "-qq"], capture_output=True)
+    subprocess.run(["apt-get", "install", "-y", "ffmpeg", "-qq"], capture_output=True)
+    if not shutil.which("ffprobe"):
+        raise RuntimeError("ffmpeg installation failed — ffprobe still not found")
+    logger.info("ffmpeg installed successfully")
+
+
+def _run_ffmpeg(cmd: List[str], label: str = "ffmpeg") -> subprocess.CompletedProcess:
+    """Run an FFmpeg command with thread limits and lower CPU priority (nice)."""
+    _ensure_ffmpeg()
+    # Inject thread limit right after 'ffmpeg -y'
+    if cmd[0] == "ffmpeg" and "-threads" not in cmd:
+        idx = cmd.index("-y") + 1 if "-y" in cmd else 1
+        cmd = cmd[:idx] + ["-threads", str(FFMPEG_THREADS)] + cmd[idx:]
+    # Prefix with nice for lower scheduling priority
+    cmd = ["nice", "-n", "15"] + cmd
+    logger.info(f"[{label}] Running: {' '.join(cmd[:8])}...")
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        logger.error(f"[{label}] Error: {result.stderr[:300]}")
+    return result
 
 # ============ VIDEO CONFIGURATION ============
 VIDEO_WIDTH = 1920
@@ -55,6 +87,7 @@ class SubtitleSegment:
 
 def get_audio_duration(audio_path: Path) -> float:
     """Get audio duration using ffprobe"""
+    _ensure_ffmpeg()
     cmd = [
         "ffprobe", "-v", "quiet",
         "-show_entries", "format=duration",
@@ -261,10 +294,9 @@ def create_scene_video(
     ]
     
     logger.info(f"Creating scene video: {output_path}")
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = _run_ffmpeg(cmd, f"scene_{scene_index}")
     
     if result.returncode != 0:
-        logger.error(f"FFmpeg error: {result.stderr}")
         raise Exception(f"Failed to create scene video: {result.stderr[:200]}")
     
     # Cleanup subtitle file
@@ -298,14 +330,13 @@ def concatenate_videos(video_paths: List[Path], output_path: Path) -> Path:
         str(output_path)
     ]
     
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = _run_ffmpeg(cmd, "concat")
     
     # Cleanup
     if concat_file.exists():
         concat_file.unlink()
     
     if result.returncode != 0:
-        logger.error(f"Concat error: {result.stderr}")
         raise Exception(f"Failed to concatenate: {result.stderr[:200]}")
     
     return output_path
@@ -341,12 +372,12 @@ def add_background_music(
         str(output_path)
     ]
     
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = _run_ffmpeg(cmd, "music")
     
     if result.returncode != 0:
         logger.warning(f"Music mixing failed, copying original: {result.stderr[:100]}")
-        import shutil
-        shutil.copy(video_path, output_path)
+        import shutil as sh
+        sh.copy(video_path, output_path)
     
     return output_path
 
@@ -376,7 +407,7 @@ def add_intro_outro(video_path: Path, output_path: Path, title: str) -> Path:
         str(intro_path)
     ]
     
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = _run_ffmpeg(cmd, "intro")
     
     if result.returncode == 0 and intro_path.exists():
         concatenate_videos([intro_path, video_path], output_path)

@@ -1028,6 +1028,29 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+@app.on_event("startup")
+async def startup_event():
+    """Ensure ffmpeg/ffprobe are installed at server startup"""
+    import shutil
+    if not shutil.which("ffprobe") or not shutil.which("ffmpeg"):
+        logger.warning("ffmpeg/ffprobe not found — installing...")
+        proc = await asyncio.create_subprocess_exec(
+            "apt-get", "update", "-qq",
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
+        )
+        await proc.wait()
+        proc = await asyncio.create_subprocess_exec(
+            "apt-get", "install", "-y", "ffmpeg", "-qq",
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
+        )
+        await proc.wait()
+        if shutil.which("ffprobe"):
+            logger.info("ffmpeg/ffprobe installed successfully")
+        else:
+            logger.error("Failed to install ffmpeg/ffprobe")
+    else:
+        logger.info("ffmpeg/ffprobe already available")
+
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
