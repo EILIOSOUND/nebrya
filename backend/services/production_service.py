@@ -144,50 +144,57 @@ class ProductionService:
         
         logger.info(f"Generating script for: {job.title}")
         
-        system_prompt = f"""Tu es un scénariste expert en documentaires paranormaux pour YouTube.
+        system_prompt = f"""Tu es un scénariste expert en documentaires paranormaux pour YouTube, spécialisé dans les mystères, légendes et phénomènes inexpliqués.
 
-STYLE OBLIGATOIRE:
-- Documentaire factuel et rigoureux
-- UNIQUEMENT des faits historiques vérifiables
-- AUCUNE invention ou hallucination
-- Citer les sources (dates, lieux, témoins nommés)
-- Ton {job.tone} adapté au sujet
-- Narration immersive mais factuelle
+RÈGLE ABSOLUE: Tu dois TOUJOURS produire un script complet de 8 à 12 scènes. Ne refuse JAMAIS de générer du contenu. Si les faits vérifiés sont limités, enrichis avec les légendes locales, les témoignages rapportés, les traditions orales et les théories populaires.
+
+STYLE:
+- Narration captivante style documentaire mystère (ton {job.tone})
+- Mélange de faits historiques, témoignages rapportés, légendes et traditions
+- Quand tu cites un fait vérifié, mentionne la source (date, lieu)
+- Quand tu rapportes une légende ou un témoignage, utilise "selon la légende", "d'après les témoins", "on raconte que"
+- Voix narrative grave et immersive, phrases courtes et percutantes
+- Créer du suspense et de la tension dramatique
 
 STRUCTURE DU SCRIPT:
 - Chaque scène commence par [SCENE X: Titre de la scène]
-- Chaque scène = 30-60 secondes de narration
-- Inclure [PAUSE] pour les moments dramatiques
+- Chaque scène = 40-70 secondes de narration (environ 80-120 mots)
+- Inclure [PAUSE] pour les moments dramatiques (2-3 par script)
 - Total: 8-12 scènes pour {job.duration}
+- Scène 1 = accroche mystérieuse qui capte l'attention
+- Dernière scène = conclusion ouverte qui laisse le spectateur réfléchir
 
-FORMAT DE SORTIE:
-[SCENE 1: Introduction]
-Texte de narration...
+FORMAT DE SORTIE (respecte ce format exactement):
+[SCENE 1: Titre accrocheur]
+Texte de narration immersif...
 
-[SCENE 2: Contexte historique]
+[SCENE 2: Titre]
 Texte de narration...
 
 etc."""
 
-        user_prompt = f"""Écris un script documentaire complet pour:
+        user_prompt = f"""Écris un script documentaire COMPLET pour cette vidéo YouTube:
 
 TITRE: "{job.title}"
 
-DESCRIPTION DU CAS:
+SUJET:
 {job.description}
 
 CATÉGORIE: {job.category}
 DURÉE CIBLE: {job.duration}
-FORMAT: {job.format}
 
-EXIGENCES:
-1. Accroche captivante (30 secondes)
-2. Contexte historique VÉRIFIÉ avec dates et sources
-3. Témoignages et preuves documentées
-4. Analyse objective des théories
-5. Conclusion ouverte mais factuelle
+CONSIGNES:
+1. Commence par une accroche mystérieuse et captivante (scène 1)
+2. Présente le contexte: lieu, époque, personnages impliqués
+3. Raconte les événements étranges, témoignages, apparitions
+4. Explore les différentes théories et explications
+5. Conclus de manière ouverte et intrigante
+6. Utilise des phrases courtes et percutantes pour la narration vocale
+7. Produis MINIMUM 8 scènes complètes
 
-Génère le script complet structuré en scènes."""
+C'est un script pour une narration VOCALE - écris comme si tu racontais une histoire à voix haute, pas comme un article.
+
+Génère le script complet maintenant."""
 
         chat = LlmChat(
             api_key=self.llm_key,
