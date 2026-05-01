@@ -1,0 +1,25 @@
+[Script Info]
+Title: Dossiers Nebrya Subtitles
+ScriptType: v4.00+
+WrapStyle: 0
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Montserrat-Bold,56,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,4,2,2,50,50,80,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.90,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}EN NOVEMBRE 2004, LES EAUX OBSCURES
+Dialogue: 0,0:00:01.90,0:00:03.80,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}AU LARGE DE LA CALIFORNIE DISSIMULENT
+Dialogue: 0,0:00:03.80,0:00:05.00,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}UN MYSTÈRE DÉROUTANT
+Dialogue: 0,0:00:05.00,0:00:06.90,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}LE GROUPE AÉRONAVAL USS NIMITZ, EN
+Dialogue: 0,0:00:06.90,0:00:08.80,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}PATROUILLE SILENCIEUSE SOUS UN CIEL ÉTOILÉ,
+Dialogue: 0,0:00:08.80,0:00:10.70,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}CAPTE DES ANOMALIES ÉNIGMATIQUES SUR LEURS
+Dialogue: 0,0:00:10.70,0:00:11.90,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}RADARS
+Dialogue: 0,0:00:11.90,0:00:13.80,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}LES OPÉRATEURS OBSERVENT DES OBJETS INCONNUS,
+Dialogue: 0,0:00:13.80,0:00:15.70,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}DÉFIANT LES LOIS DE LA PHYSIQUE,
+Dialogue: 0,0:00:15.70,0:00:17.59,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}PLONGEANT DE HAUTE ALTITUDE VERS LA
+Dialogue: 0,0:00:17.59,0:00:18.36,Default,,0,0,0,,{\fad(100,80)\t(0,80,\fscx105\fscy105)\t(80,160,\fscx100\fscy100)}MER EN UNE FRACTION DE SECONDE
