@@ -53,9 +53,16 @@ VOICE_SETTINGS = {
 # ============ IMAGE CONFIGURATION ============
 IMAGE_MODEL = "gpt-image-1"
 IMAGE_ASPECT_RATIO = "16:9"
-IMAGE_STYLE_PROMPT = """Cinematic film still, dark moody atmosphere, realistic photography style, 
-dramatic lighting, high contrast, film noir aesthetic, paranormal documentary visual, 
-ultra-realistic, 4K quality, 16:9 aspect ratio, consistent character appearances across scenes."""
+IMAGE_STYLE_BASE = (
+    "Cinematic film still, dark moody atmosphere, realistic photography style, "
+    "dramatic lighting, high contrast, film noir aesthetic, ultra-realistic, 4K quality, "
+    "16:9 aspect ratio."
+)
+IMAGE_NEGATIVE = (
+    " STRICTLY NO TEXT anywhere in the image. No words, no letters, no numbers, "
+    "no watermark, no captions, no subtitles, no titles, no UI elements, no labels, "
+    "no signs with readable text, no overlays. Pure visual scene only."
+)
 
 # ============ VIDEO CONFIGURATION ============
 VIDEO_WIDTH = 1920
@@ -245,45 +252,87 @@ Génère le script complet maintenant."""
         return scenes
 
     def _generate_image_prompt(self, text: str, title: str = "") -> str:
-        """Generate DALL-E prompt for cinematic, dark, consistent style"""
-        
-        # Extract key visual elements from text
+        """Generate DALL-E prompt: precise, contextual, NO TEXT allowed."""
+        lower = text.lower()
         visual_elements = []
-        
-        # Location detection
+
+        # Location detection (expanded)
         locations = {
-            'maison': 'old house exterior',
-            'château': 'medieval castle',
-            'forêt': 'dark forest',
-            'église': 'gothic church',
-            'cimetière': 'foggy cemetery',
-            'manoir': 'haunted manor',
-            'cave': 'underground cellar',
-            'grenier': 'dusty attic',
-            'village': 'abandoned village',
-            'route': 'lonely road at night'
+            'maison': 'weathered old house with peeling paint',
+            'château': 'imposing medieval stone castle',
+            'forêt': 'dense dark forest with twisted trees and fog',
+            'église': 'gothic stone church with stained glass',
+            'cimetière': 'foggy cemetery with old tombstones at dusk',
+            'manoir': 'Victorian haunted manor with broken windows',
+            'cave': 'dark underground stone cellar with arched ceiling',
+            'grenier': 'dusty cobwebbed attic with old furniture',
+            'village': 'abandoned village with overgrown paths',
+            'route': 'lonely empty road at night with distant fog',
+            'hôpital': 'abandoned hospital corridor with peeling walls',
+            'prison': 'old stone prison with iron bars and shadows',
+            'pont': 'old stone bridge over misty river at night',
+            'phare': 'lonely lighthouse on rocky coast in storm',
+            'bibliothèque': 'old library with dusty leather-bound books',
+            'escalier': 'dark spiral staircase in old building',
+            'fenêtre': 'cracked window with moonlight streaming through',
+            'porte': 'heavy wooden door slightly ajar with light behind',
+            'lac': 'still dark lake reflecting moonlight',
+            'montagne': 'misty mountain peak at twilight',
+            'île': 'remote island shrouded in fog',
+            'mer': 'dark stormy sea with massive waves',
+            'plage': 'desolate beach at night under starlight',
+            'désert': 'vast empty desert under dramatic sky',
+            'grotte': 'deep cave entrance with mysterious glow inside',
+            'ruine': 'ancient stone ruins overgrown with ivy',
         }
-        
+
         for fr, en in locations.items():
-            if fr in text.lower():
+            if fr in lower:
                 visual_elements.append(en)
                 break
-        
-        # Atmosphere detection
-        if any(word in text.lower() for word in ['nuit', 'sombre', 'obscur', 'minuit']):
-            visual_elements.append("nighttime scene")
-        if any(word in text.lower() for word in ['fantôme', 'apparition', 'spectre']):
-            visual_elements.append("ethereal ghostly presence")
-        if any(word in text.lower() for word in ['peur', 'terreur', 'effroi']):
-            visual_elements.append("atmosphere of dread")
-        if any(word in text.lower() for word in ['mystère', 'étrange', 'inexpliqué']):
-            visual_elements.append("mysterious ambiance")
-            
-        # Build final prompt
-        scene_desc = f"Scene: {title}. " if title else ""
-        elements = ", ".join(visual_elements) if visual_elements else "paranormal documentary scene"
-        
-        return f"{scene_desc}{elements}. {IMAGE_STYLE_PROMPT}"
+
+        # Time of day
+        if any(w in lower for w in ['nuit', 'minuit', 'nocturne', 'sombre', 'obscur']):
+            visual_elements.append("nighttime, moonlit")
+        elif any(w in lower for w in ['aube', 'matin', 'lever']):
+            visual_elements.append("early dawn, golden hour")
+        elif any(w in lower for w in ['crépuscule', 'soir', 'coucher']):
+            visual_elements.append("twilight, dusk sky")
+
+        # Atmosphere
+        if any(w in lower for w in ['fantôme', 'apparition', 'spectre', 'esprit']):
+            visual_elements.append("faint translucent ghostly silhouette in background")
+        if any(w in lower for w in ['peur', 'terreur', 'effroi', 'horreur']):
+            visual_elements.append("oppressive atmosphere of dread")
+        if any(w in lower for w in ['mystère', 'étrange', 'inexpliqué', 'bizarre']):
+            visual_elements.append("eerie mysterious ambiance")
+        if any(w in lower for w in ['feu', 'flamme', 'incendie', 'bougie']):
+            visual_elements.append("flickering candlelight casting long shadows")
+        if any(w in lower for w in ['brouillard', 'brume', 'fumée']):
+            visual_elements.append("thick atmospheric fog")
+        if any(w in lower for w in ['pluie', 'orage', 'tempête', 'tonnerre']):
+            visual_elements.append("dramatic thunderstorm with rain")
+        if any(w in lower for w in ['sang', 'mort', 'cadavre', 'tombe']):
+            visual_elements.append("somber morbid atmosphere")
+        if any(w in lower for w in ['lumière', 'lueur', 'éclat', 'orbe']):
+            visual_elements.append("unexplained glowing light phenomenon")
+        if any(w in lower for w in ['ombre', 'silhouette', 'figure']):
+            visual_elements.append("dark mysterious silhouette")
+        if any(w in lower for w in ['enquête', 'police', 'détective', 'investigation']):
+            visual_elements.append("noir investigation scene")
+
+        # Weather/sky
+        if any(w in lower for w in ['étoile', 'ciel', 'cosmos', 'ufo', 'ovni']):
+            visual_elements.append("dramatic starry sky with unusual lights")
+
+        # Fallback
+        if not visual_elements:
+            visual_elements.append("dark atmospheric paranormal documentary scene with dramatic lighting")
+
+        elements_str = ", ".join(visual_elements)
+        scene_context = f"Visual scene for: {title}. " if title else ""
+
+        return f"{scene_context}{elements_str}. {IMAGE_STYLE_BASE}{IMAGE_NEGATIVE}"
 
     # ============ VOICE GENERATION ============
     
@@ -305,10 +354,13 @@ Génère le script complet maintenant."""
         
         client = ElevenLabs(api_key=self.elevenlabs_key)
         
-        # Clean text for TTS
+        # Clean text for TTS — remove markers, normalize spacing
         clean_text = text
-        clean_text = re.sub(r'\[PAUSE\]', '...', clean_text)
+        clean_text = re.sub(r'\[PAUSE\]', ' ... ', clean_text)
         clean_text = re.sub(r'\[SCENE[^\]]*\]', '', clean_text)
+        # Remove multiple spaces/newlines that cause breath artifacts
+        clean_text = re.sub(r'\n+', ' ', clean_text)
+        clean_text = re.sub(r'\s{2,}', ' ', clean_text)
         clean_text = clean_text.strip()
         
         logger.info(f"Generating voice for {len(clean_text)} characters")
