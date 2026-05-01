@@ -754,56 +754,65 @@ async def run_full_production(episode: dict, user: dict):
     )
     
     try:
-        # Update progress helper
-        def update_progress(progress: int, step: str):
+        # Update progress helper — saves to BOTH memory and DB
+        async def update_progress(progress: int, step: str):
             active_productions[job.episode_id] = {
                 "status": "running",
                 "progress": progress,
                 "current_step": step,
                 "error": None
             }
+            # Persist to DB so progress survives restarts
+            await db.episodes.update_one(
+                {"id": job.episode_id},
+                {"$set": {
+                    "production_progress": progress,
+                    "production_step": step,
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }}
+            )
         
         # Step 1: Generate script (10%)
-        update_progress(5, "Génération du script avec GPT-4o...")
+        await update_progress(5, "Generation du script avec GPT-4o...")
         job.script = await production_service.generate_script(job)
-        update_progress(10, "Script généré")
+        await update_progress(10, "Script genere")
         
         # Step 2: Parse scenes (15%)
-        update_progress(15, "Analyse des scènes...")
+        await update_progress(15, "Analyse des scenes...")
         target_minutes = int(job.duration.split('-')[0]) if '-' in job.duration else 12
         job.scenes = production_service.parse_scenes(job.script, target_minutes)
-        update_progress(20, f"{len(job.scenes)} scènes identifiées")
+        await update_progress(20, f"{len(job.scenes)} scenes identifiees")
         
         # Step 3: Generate voice for each scene (20-50%)
-        update_progress(25, "Génération de la narration vocale...")
+        await update_progress(25, "Generation de la narration vocale...")
         for i, scene in enumerate(job.scenes):
             progress = 25 + (i / len(job.scenes)) * 25
-            update_progress(int(progress), f"Voix scène {i+1}/{len(job.scenes)}...")
+            await update_progress(int(progress), f"Voix scene {i+1}/{len(job.scenes)}...")
             
             audio_path = AUDIO_DIR / f"{job.episode_id}_scene_{i}.mp3"
             await production_service.generate_voice(scene.text, audio_path)
             scene.audio_path = str(audio_path)
         
-        update_progress(50, "Narration vocale terminée")
+        await update_progress(50, "Narration vocale terminee")
         
         # Step 4: Generate images for each scene (50-75%)
-        update_progress(55, "Génération des images...")
+        await update_progress(55, "Generation des images...")
         for i, scene in enumerate(job.scenes):
             progress = 50 + (i / len(job.scenes)) * 25
-            update_progress(int(progress), f"Image scène {i+1}/{len(job.scenes)}...")
+            await update_progress(int(progress), f"Image scene {i+1}/{len(job.scenes)}...")
             
             image_path = IMAGES_DIR / f"{job.episode_id}_scene_{i}.png"
             await production_service.generate_image(scene.image_prompt, image_path)
             scene.image_path = str(image_path)
         
-        update_progress(75, "Images générées")
+        await update_progress(75, "Images generees")
         
         # Step 5: Create scene videos (75-90%)
-        update_progress(78, "Assemblage des scenes video...")
+        await update_progress(78, "Assemblage des scenes video...")
         scene_videos = []
         for i, scene in enumerate(job.scenes):
             progress = 75 + (i / len(job.scenes)) * 15
-            update_progress(int(progress), f"Video scene {i+1}/{len(job.scenes)}...")
+            await update_progress(int(progress), f"Video scene {i+1}/{len(job.scenes)}...")
             
             scene_video_path = VIDEOS_DIR / f"{job.episode_id}_scene_{i}.mp4"
             await asyncio.to_thread(
@@ -816,15 +825,15 @@ async def run_full_production(episode: dict, user: dict):
             )
             scene_videos.append(scene_video_path)
         
-        update_progress(90, "Scenes video creees")
+        await update_progress(90, "Scenes video creees")
         
         # Step 6: Concatenate all scenes
-        update_progress(92, "Fusion des scenes...")
+        await update_progress(92, "Fusion des scenes...")
         concat_video = VIDEOS_DIR / f"{job.episode_id}_concat.mp4"
         await asyncio.to_thread(concatenate_videos, scene_videos, concat_video)
         
         # Step 7: Add background music
-        update_progress(94, "Ajout de la musique d'ambiance...")
+        await update_progress(94, "Ajout de la musique d'ambiance...")
         music_path = MUSIC_DIR / "ambient_dark.mp3"
         with_music_video = VIDEOS_DIR / f"{job.episode_id}_music.mp4"
         if music_path.exists():
@@ -834,14 +843,14 @@ async def run_full_production(episode: dict, user: dict):
             shutil.copy(concat_video, with_music_video)
         
         # Step 8: Add intro/outro
-        update_progress(96, "Ajout de l'introduction...")
+        await update_progress(96, "Ajout de l'introduction...")
         final_video = VIDEOS_DIR / f"{job.episode_id}_final.mp4"
         await asyncio.to_thread(add_intro_outro, with_music_video, final_video, job.title)
         
         job.video_path = str(final_video)
         
         # Step 9: Generate YouTube metadata
-        update_progress(98, "Génération des métadonnées YouTube...")
+        await update_progress(98, "Generation des metadonnees YouTube...")
         yt_title, yt_desc, yt_tags = await production_service.generate_youtube_metadata(job)
         job.youtube_title = yt_title
         job.youtube_description = yt_desc
@@ -930,28 +939,38 @@ async def run_full_production(episode: dict, user: dict):
 @api_router.get("/episodes/{episode_id}/production-status")
 async def get_production_status(episode_id: str, current_user: dict = Depends(get_current_user)):
     """Get current production status and progress"""
+    # First check in-memory (most up-to-date during active production)
     if episode_id in active_productions:
         return active_productions[episode_id]
     
-    # Check database for completed production
+    # Fallback to database
     episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
     if not episode:
-        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+        raise HTTPException(status_code=404, detail="Episode non trouve")
     
     if episode.get("video_path"):
         return {
             "status": "completed",
             "progress": 100,
-            "current_step": "Production terminée",
+            "current_step": "Production terminee",
             "video_path": episode.get("video_path"),
             "youtube_metadata": episode.get("youtube_metadata"),
+            "error": None
+        }
+    
+    # Check if DB has saved progress (from a previous run that was interrupted)
+    if episode.get("production_progress") and episode.get("status") == "producing":
+        return {
+            "status": "running",
+            "progress": episode.get("production_progress", 0),
+            "current_step": episode.get("production_step", "En cours..."),
             "error": None
         }
     
     return {
         "status": episode.get("status", "draft"),
         "progress": 0,
-        "current_step": "Non démarrée",
+        "current_step": "Non demarree",
         "error": episode.get("production_error")
     }
 
@@ -1031,10 +1050,11 @@ logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def startup_event():
-    """Ensure ffmpeg/ffprobe are installed at server startup"""
+    """Startup: install ffmpeg + recover stuck episodes"""
     import shutil
+    # 1. Ensure ffmpeg
     if not shutil.which("ffprobe") or not shutil.which("ffmpeg"):
-        logger.warning("ffmpeg/ffprobe not found — installing...")
+        logger.warning("ffmpeg/ffprobe not found - installing...")
         proc = await asyncio.create_subprocess_exec(
             "apt-get", "update", "-qq",
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
@@ -1051,6 +1071,15 @@ async def startup_event():
             logger.error("Failed to install ffmpeg/ffprobe")
     else:
         logger.info("ffmpeg/ffprobe already available")
+
+    # 2. Recover stuck episodes (producing status with no active task)
+    stuck = await db.episodes.count_documents({"status": "producing"})
+    if stuck > 0:
+        result = await db.episodes.update_many(
+            {"status": "producing"},
+            {"$set": {"status": "draft", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        logger.warning(f"Recovered {result.modified_count} stuck episodes (producing -> draft)")
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
