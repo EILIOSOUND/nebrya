@@ -20,14 +20,14 @@ from dataclasses import dataclass
 logger = logging.getLogger(__name__)
 
 # Maximum FFmpeg threads to prevent CPU overload
-FFMPEG_THREADS = 2
+FFMPEG_THREADS = 4
 
 # ============ VIDEO CONFIGURATION ============
 VIDEO_WIDTH = 1920
 VIDEO_HEIGHT = 1080
 VIDEO_FPS = 30
 VIDEO_CODEC = "libx264"
-VIDEO_PRESET = "medium"
+VIDEO_PRESET = "fast"
 VIDEO_CRF = 23
 AUDIO_CODEC = "aac"
 AUDIO_BITRATE = "192k"
@@ -240,21 +240,21 @@ def generate_ken_burns_filter(duration: float, direction: str = "zoom_in") -> st
 
     if direction == "zoom_in":
         return (
-            f"scale=4000:-1,"
+            f"scale=2000:-1,"
             f"zoompan=z='min(zoom+{KEN_BURNS_ZOOM_SPEED},{KEN_BURNS_MAX_ZOOM})':"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
             f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS}"
         )
     elif direction == "zoom_out":
         return (
-            f"scale=4000:-1,"
+            f"scale=2000:-1,"
             f"zoompan=z='if(lte(zoom,1.0),{KEN_BURNS_MAX_ZOOM},max(1.0,zoom-{KEN_BURNS_ZOOM_SPEED}))':"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
             f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS}"
         )
     elif direction == "pan_left":
         return (
-            f"scale=4000:-1,"
+            f"scale=2000:-1,"
             f"zoompan=z='1.08':"
             f"x='iw/2-(iw/zoom/2)+((iw/zoom)*0.08*(on/{total_frames}))':"
             f"y='ih/2-(ih/zoom/2)':"
@@ -262,7 +262,7 @@ def generate_ken_burns_filter(duration: float, direction: str = "zoom_in") -> st
         )
     else:
         return (
-            f"scale=4000:-1,"
+            f"scale=2000:-1,"
             f"zoompan=z='1.08':"
             f"x='iw/2-(iw/zoom/2)-((iw/zoom)*0.08*(on/{total_frames}))':"
             f"y='ih/2-(ih/zoom/2)':"
