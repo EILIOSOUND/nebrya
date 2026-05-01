@@ -799,14 +799,15 @@ async def run_full_production(episode: dict, user: dict):
         update_progress(75, "Images générées")
         
         # Step 5: Create scene videos (75-90%)
-        update_progress(78, "Assemblage des scènes vidéo...")
+        update_progress(78, "Assemblage des scenes video...")
         scene_videos = []
         for i, scene in enumerate(job.scenes):
             progress = 75 + (i / len(job.scenes)) * 15
-            update_progress(int(progress), f"Vidéo scène {i+1}/{len(job.scenes)}...")
+            update_progress(int(progress), f"Video scene {i+1}/{len(job.scenes)}...")
             
             scene_video_path = VIDEOS_DIR / f"{job.episode_id}_scene_{i}.mp4"
-            create_scene_video(
+            await asyncio.to_thread(
+                create_scene_video,
                 Path(scene.image_path),
                 Path(scene.audio_path),
                 scene_video_path,
@@ -815,19 +816,19 @@ async def run_full_production(episode: dict, user: dict):
             )
             scene_videos.append(scene_video_path)
         
-        update_progress(90, "Scènes vidéo créées")
+        update_progress(90, "Scenes video creees")
         
         # Step 6: Concatenate all scenes
-        update_progress(92, "Fusion des scènes...")
+        update_progress(92, "Fusion des scenes...")
         concat_video = VIDEOS_DIR / f"{job.episode_id}_concat.mp4"
-        concatenate_videos(scene_videos, concat_video)
+        await asyncio.to_thread(concatenate_videos, scene_videos, concat_video)
         
         # Step 7: Add background music
         update_progress(94, "Ajout de la musique d'ambiance...")
         music_path = MUSIC_DIR / "ambient_dark.mp3"
         with_music_video = VIDEOS_DIR / f"{job.episode_id}_music.mp4"
         if music_path.exists():
-            add_background_music(concat_video, music_path, with_music_video, volume=0.17)
+            await asyncio.to_thread(add_background_music, concat_video, music_path, with_music_video, 0.17)
         else:
             import shutil
             shutil.copy(concat_video, with_music_video)
@@ -835,7 +836,7 @@ async def run_full_production(episode: dict, user: dict):
         # Step 8: Add intro/outro
         update_progress(96, "Ajout de l'introduction...")
         final_video = VIDEOS_DIR / f"{job.episode_id}_final.mp4"
-        add_intro_outro(with_music_video, final_video, job.title)
+        await asyncio.to_thread(add_intro_outro, with_music_video, final_video, job.title)
         
         job.video_path = str(final_video)
         
