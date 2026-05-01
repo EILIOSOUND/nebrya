@@ -89,25 +89,30 @@ const ProductionPanel = ({ episode, onUpdate }) => {
     }
   };
 
-  const downloadVideo = () => {
+  const downloadVideo = async () => {
     const token = localStorage.getItem('nebrya_token');
-    const url = `${API_BASE}/api/episodes/${episode.id}/download-video`;
-
-    // Create a hidden form to submit with auth header workaround
-    // Or use window.open with token in URL (less secure but works)
+    const url = `${API_BASE}/api/episodes/${episode.id}/download-video?token=${encodeURIComponent(token)}`;
     
-    // Best approach: Create a temporary download link via backend
-    const downloadUrl = `${url}?token=${encodeURIComponent(token)}`;
+    toast.info('Téléchargement en cours...');
     
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = `${episode.title.slice(0, 30).replace(/[^a-zA-Z0-9]/g, '_')}.mp4`;
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    
-    toast.success('Téléchargement lancé');
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Erreur téléchargement');
+      
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `${episode.title.slice(0, 30).replace(/[^a-zA-Z0-9àâäéèêëïîôùûüÿçÀÂÄÉÈÊËÏÎÔÙÛÜŸÇ ]/g, '_')}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+      toast.success('Vidéo téléchargée !');
+    } catch (error) {
+      console.error('Download error:', error);
+      toast.error('Erreur lors du téléchargement');
+    }
   };
 
   const getStepIcon = (step) => {
