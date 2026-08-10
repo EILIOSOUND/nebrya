@@ -736,7 +736,8 @@ async def run_full_production(episode: dict, user: dict):
     from services.production_service import production_service, ProductionJob, AUDIO_DIR, IMAGES_DIR, VIDEOS_DIR, MUSIC_DIR
     from services.video_assembly import (
         create_scene_video, concatenate_videos, 
-        add_background_music, add_intro_outro
+        add_background_music, add_intro_outro,
+        burn_subtitles, get_audio_duration
     )
     
     # Create job from episode data
@@ -828,19 +829,26 @@ async def run_full_production(episode: dict, user: dict):
         await update_progress(90, "Scenes video creees")
         
         # Step 6: Concatenate all scenes
-        await update_progress(92, "Fusion des scenes...")
+        await update_progress(91, "Fusion des scenes...")
         concat_video = VIDEOS_DIR / f"{job.episode_id}_concat.mp4"
         await asyncio.to_thread(concatenate_videos, scene_videos, concat_video)
+        
+        # Step 6b: Burn subtitles onto concatenated video
+        await update_progress(92, "Ajout des sous-titres...")
+        subtitled_video = VIDEOS_DIR / f"{job.episode_id}_subtitled.mp4"
+        scene_texts = [s.text for s in job.scenes]
+        scene_durations = [get_audio_duration(Path(s.audio_path)) for s in job.scenes]
+        await asyncio.to_thread(burn_subtitles, concat_video, subtitled_video, scene_texts, scene_durations)
         
         # Step 7: Add background music
         await update_progress(94, "Ajout de la musique d'ambiance...")
         music_path = MUSIC_DIR / "ambient_dark.mp3"
         with_music_video = VIDEOS_DIR / f"{job.episode_id}_music.mp4"
         if music_path.exists():
-            await asyncio.to_thread(add_background_music, concat_video, music_path, with_music_video, 0.17)
+            await asyncio.to_thread(add_background_music, subtitled_video, music_path, with_music_video, 0.17)
         else:
             import shutil
-            shutil.copy(concat_video, with_music_video)
+            shutil.copy(subtitled_video, with_music_video)
         
         # Step 8: Add intro/outro
         await update_progress(96, "Ajout de l'introduction...")
