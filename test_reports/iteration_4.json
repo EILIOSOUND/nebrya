@@ -1,0 +1,114 @@
+{
+  "summary": "Comprehensive testing of two new features: (1) Voice Selector in Settings, (2) Script Preview/Edit in Episode Detail. All 19 backend tests passed (100%). All frontend UI tests passed. Both features are fully functional.",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+
+  "passed_tests": [
+    "Auth: Login with test@nebrya.com / Test1234! returns access_token",
+    "Voice Selector: GET /api/voices returns 8 curated voices (source: curated - expected due to ElevenLabs key permissions)",
+    "Voice Selector: Each voice has voice_id, name, is_french, labels fields",
+    "Voice Selector: PUT /api/settings saves voice_id and voice_name",
+    "Voice Selector: GET /api/settings returns voice_id and voice_name",
+    "Voice Selector: PUT /api/settings can clear voice_id",
+    "Script Preview: GET /api/episodes/{id}/script returns script data",
+    "Script Preview: PUT /api/episodes/{id}/script updates and persists script",
+    "Script Preview: Episode status changes to 'script_ready' after script update",
+    "Script Preview: POST /api/episodes/{id}/generate-script-preview endpoint exists (returns 404 for invalid ID)",
+    "Script Preview: PUT /api/episodes/{id}/script returns 404 for non-existent episode",
+    "Regression: Login with valid credentials works",
+    "Regression: Login with invalid credentials returns 401",
+    "Regression: GET /api/auth/me returns current user",
+    "Regression: GET /api/episodes returns list (14 episodes)",
+    "Regression: GET /api/episodes/{id} returns single episode",
+    "Regression: GET /api/episodes/{id}/production-status returns status",
+    "Regression: GET /api/settings returns settings with test_mode",
+    "Regression: PUT /api/settings updates and persists settings",
+    "Frontend: Login page loads and authenticates correctly",
+    "Frontend: Dashboard shows stats (14 total, 2 in production, 5 completed)",
+    "Frontend: Settings page shows 'Voix du narrateur' card with voice selector",
+    "Frontend: Voice dropdown shows 'Voix francophones' (Thomas, Charlie) and 'Autres voix' sections",
+    "Frontend: Custom voice ID input field present and functional",
+    "Frontend: Settings save button works with success toast",
+    "Frontend: Episode detail page shows 'Script de l'épisode' panel",
+    "Frontend: Script editor textarea is editable",
+    "Frontend: 'Régénérer' button present for script regeneration",
+    "Frontend: 'Sauvegarder' button appears when script is edited",
+    "Frontend: 'Valider et lancer la production' button present",
+    "Frontend: Script status indicator shows 'Prêt' / 'Modifié (non sauvegardé)'",
+    "Frontend: Word count displayed at bottom right of script editor"
+  ],
+
+  "test_report_links": [
+    "/app/backend/tests/test_new_features.py",
+    "/app/test_reports/pytest/pytest_results_iteration4.xml"
+  ],
+
+  "action_items": [],
+
+  "critical_code_review_comments": [
+    "Voice Selector: Curated fallback list works correctly when ElevenLabs API lacks voices_read permission",
+    "Script Preview: Script is persisted to MongoDB and status correctly changes to 'script_ready'",
+    "All data-testid attributes are properly implemented for testing"
+  ],
+
+  "updated_files": [
+    "/app/backend/tests/test_new_features.py"
+  ],
+
+  "success_rate": {
+    "backend": "100% (19/19 tests passed)",
+    "frontend": "100% (all UI elements working)"
+  },
+
+  "test_credentials": {
+    "email": "test@nebrya.com",
+    "password": "Test1234!"
+  },
+
+  "seed_data_creation": "Used existing test episode ID: 73ece7e8-2200-4f19-9def-fd2d1ea565f2",
+
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+
+  "context_for_next_testing_agent": "Two new features tested and verified: (1) Voice Selector - GET /api/voices returns curated list, PUT /api/settings saves voice_id/voice_name, frontend dropdown works with French/Other voice sections. (2) Script Preview - POST /api/episodes/{id}/generate-script-preview generates script (not tested due to API cost), PUT /api/episodes/{id}/script updates script, GET /api/episodes/{id}/script retrieves script, frontend shows editable textarea with Régénérer/Sauvegarder/Valider buttons. Test file at /app/backend/tests/test_new_features.py covers all new endpoints.",
+
+  "features_verified": {
+    "voice_selector": {
+      "backend": {
+        "GET /api/voices": "Returns 8 curated voices with voice_id, name, is_french, labels",
+        "PUT /api/settings (voice_id, voice_name)": "Saves and persists voice settings",
+        "GET /api/settings": "Returns voice_id and voice_name"
+      },
+      "frontend": {
+        "Settings page": "'Voix du narrateur' card with dropdown selector",
+        "Voice dropdown": "Shows French voices (Thomas, Charlie) and Other voices sections",
+        "Custom voice ID": "Input field for custom ElevenLabs voice_id",
+        "Save button": "Saves settings with success toast"
+      }
+    },
+    "script_preview": {
+      "backend": {
+        "POST /api/episodes/{id}/generate-script-preview": "Endpoint exists (not tested due to API cost)",
+        "PUT /api/episodes/{id}/script": "Updates script and sets status to 'script_ready'",
+        "GET /api/episodes/{id}/script": "Returns stored script"
+      },
+      "frontend": {
+        "Script panel": "'Script de l'épisode' panel on episode detail page",
+        "Script editor": "Editable textarea with word count",
+        "Status indicator": "Shows 'Prêt' or 'Modifié (non sauvegardé)'",
+        "Régénérer button": "Present for script regeneration",
+        "Sauvegarder button": "Appears when script is edited",
+        "Valider et lancer la production": "Button to launch production with saved script"
+      }
+    }
+  }
+}

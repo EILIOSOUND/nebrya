@@ -1,25 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { settingsAPI } from '../lib/api';
+import { settingsAPI, voicesAPI } from '../lib/api';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Switch } from '../components/ui/switch';
-import { Settings as SettingsIcon, Webhook, Key, TestTube, Loader2, Save, CheckCircle } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import { Settings as SettingsIcon, Webhook, Key, TestTube, Loader2, Save, CheckCircle, Mic, Play, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const Settings = () => {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [voices, setVoices] = useState([]);
+  const [voicesLoading, setVoicesLoading] = useState(false);
+  const [playingPreview, setPlayingPreview] = useState(null);
   const [form, setForm] = useState({
     webhook_url: '',
     webhook_secret: '',
     test_mode: true,
+    voice_id: '',
+    voice_name: '',
   });
 
   useEffect(() => {
     fetchSettings();
+    fetchVoices();
   }, []);
 
   const fetchSettings = async () => {
@@ -30,6 +43,8 @@ const Settings = () => {
         webhook_url: response.data.webhook_url || '',
         webhook_secret: response.data.webhook_secret || '',
         test_mode: response.data.test_mode ?? true,
+        voice_id: response.data.voice_id || '',
+        voice_name: response.data.voice_name || '',
       });
     } catch (error) {
       toast.error('Erreur lors du chargement des paramètres');
@@ -38,10 +53,49 @@ const Settings = () => {
     }
   };
 
+  const fetchVoices = async () => {
+    setVoicesLoading(true);
+    try {
+      const response = await voicesAPI.getAll();
+      setVoices(response.data.voices || []);
+    } catch (error) {
+      console.error('Failed to fetch voices:', error);
+      toast.error('Impossible de charger les voix ElevenLabs');
+    } finally {
+      setVoicesLoading(false);
+    }
+  };
+
+  const handleVoiceChange = (voiceId) => {
+    const voice = voices.find((v) => v.voice_id === voiceId);
+    setForm({
+      ...form,
+      voice_id: voiceId,
+      voice_name: voice ? voice.name : '',
+    });
+  };
+
+  const playPreview = (previewUrl, voiceId) => {
+    if (playingPreview === voiceId) {
+      setPlayingPreview(null);
+      return;
+    }
+    setPlayingPreview(voiceId);
+    const audio = new Audio(previewUrl);
+    audio.onended = () => setPlayingPreview(null);
+    audio.onerror = () => setPlayingPreview(null);
+    audio.play().catch(() => setPlayingPreview(null));
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
-      await settingsAPI.update(form);
+      const payload = { ...form };
+      if (!payload.voice_id) {
+        delete payload.voice_id;
+        delete payload.voice_name;
+      }
+      await settingsAPI.update(payload);
       toast.success('Paramètres enregistrés');
       fetchSettings();
     } catch (error) {
@@ -59,6 +113,9 @@ const Settings = () => {
     );
   }
 
+  const frenchVoices = voices.filter((v) => v.is_french);
+  const otherVoices = voices.filter((v) => !v.is_french);
+
   return (
     <div className="max-w-3xl mx-auto space-y-8" data-testid="settings-page">
       {/* Header */}
@@ -71,6 +128,134 @@ const Settings = () => {
           Configurez votre connexion n8n et les options de production
         </p>
       </div>
+
+      {/* Voice Selector */}
+      <Card className="nebrya-card" data-testid="voice-selector-card">
+        <CardHeader className="border-b border-nebrya-border">
+          <CardTitle className="text-lg font-heading font-bold text-white flex items-center gap-2">
+            <Mic className="w-5 h-5 text-nebrya-secondary" />
+            Voix du narrateur
+          </CardTitle>
+          <CardDescription className="text-nebrya-text-muted">
+            Choisissez la voix ElevenLabs utilisée pour la narration des épisodes
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-6 space-y-4">
+          {voicesLoading ? (
+            <div className="flex items-center gap-3 py-4">
+              <Loader2 className="w-5 h-5 animate-spin text-nebrya-primary" />
+              <span className="text-sm text-nebrya-text-secondary">Chargement des voix ElevenLabs...</span>
+            </div>
+          ) : voices.length > 0 ? (
+            <>
+              <div className="form-group">
+                <Label className="form-label">Voix sélectionnée</Label>
+                <Select
+                  value={form.voice_id || 'default'}
+                  onValueChange={(val) => handleVoiceChange(val === 'default' ? '' : val)}
+                >
+                  <SelectTrigger className="nebrya-input" data-testid="voice-select-trigger">
+                    <SelectValue placeholder="Voix par défaut (Thomas)" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-nebrya-bg-secondary border-nebrya-border max-h-[300px]">
+                    <SelectItem value="default">
+                      Par défaut (Thomas - FR narratif)
+                    </SelectItem>
+                    {frenchVoices.length > 0 && (
+                      <>
+                        <div className="px-2 py-1.5 text-xs font-semibold text-nebrya-primary uppercase tracking-wider">
+                          Voix francophones
+                        </div>
+                        {frenchVoices.map((v) => (
+                          <SelectItem key={v.voice_id} value={v.voice_id}>
+                            {v.name} {v.labels?.gender ? `(${v.labels.gender})` : ''} {v.category ? `- ${v.category}` : ''}
+                          </SelectItem>
+                        ))}
+                      </>
+                    )}
+                    {otherVoices.length > 0 && (
+                      <>
+                        <div className="px-2 py-1.5 text-xs font-semibold text-nebrya-text-muted uppercase tracking-wider">
+                          Autres voix
+                        </div>
+                        {otherVoices.map((v) => (
+                          <SelectItem key={v.voice_id} value={v.voice_id}>
+                            {v.name} {v.labels?.language ? `(${v.labels.language})` : ''} {v.category ? `- ${v.category}` : ''}
+                          </SelectItem>
+                        ))}
+                      </>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Current voice preview */}
+              {form.voice_id && (() => {
+                const selected = voices.find((v) => v.voice_id === form.voice_id);
+                if (!selected) return null;
+                return (
+                  <div className="flex items-center gap-3 p-3 rounded-lg bg-nebrya-bg-tertiary" data-testid="selected-voice-info">
+                    <div className="w-10 h-10 rounded-full bg-nebrya-primary/20 flex items-center justify-center">
+                      <Volume2 className="w-5 h-5 text-nebrya-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-white">{selected.name}</p>
+                      <p className="text-xs text-nebrya-text-muted">
+                        {selected.labels?.gender || ''} {selected.labels?.language || ''} {selected.labels?.accent ? `- ${selected.labels.accent}` : ''}
+                      </p>
+                    </div>
+                    {selected.preview_url && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => playPreview(selected.preview_url, selected.voice_id)}
+                        className="text-nebrya-primary hover:text-nebrya-primary-hover"
+                        data-testid="play-voice-preview-btn"
+                      >
+                        <Play className="w-4 h-4 mr-1" />
+                        {playingPreview === selected.voice_id ? 'Lecture...' : 'Écouter'}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {!form.voice_id && (
+                <p className="text-xs text-nebrya-text-muted">
+                  Voix par défaut : Thomas (voix grave narrative française). Changez pour personnaliser le narrateur.
+                </p>
+              )}
+
+              {/* Custom voice ID input */}
+              <div className="pt-2 border-t border-nebrya-border">
+                <Label className="text-xs text-nebrya-text-muted">Voice ID personnalisé (optionnel)</Label>
+                <Input
+                  value={form.voice_id || ''}
+                  onChange={(e) => setForm({ ...form, voice_id: e.target.value, voice_name: 'Custom' })}
+                  placeholder="Collez un voice_id ElevenLabs ici"
+                  className="nebrya-input mt-1 text-xs font-mono"
+                  data-testid="custom-voice-id-input"
+                />
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-4">
+              <p className="text-sm text-nebrya-text-secondary">
+                Aucune voix disponible. Vérifiez votre clé API ElevenLabs.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={fetchVoices}
+                className="mt-3 btn-secondary"
+                data-testid="retry-voices-btn"
+              >
+                Réessayer
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Webhook Configuration */}
       <Card className="nebrya-card">
@@ -96,9 +281,6 @@ const Settings = () => {
               className="nebrya-input"
               data-testid="settings-webhook-url-input"
             />
-            <p className="text-xs text-nebrya-text-muted mt-2">
-              L'URL de votre endpoint n8n pour déclencher la production
-            </p>
           </div>
 
           <div className="form-group">
@@ -115,9 +297,6 @@ const Settings = () => {
               className="nebrya-input"
               data-testid="settings-webhook-secret-input"
             />
-            <p className="text-xs text-nebrya-text-muted mt-2">
-              Utilisé pour valider les callbacks de n8n (header X-Webhook-Secret)
-            </p>
           </div>
         </CardContent>
       </Card>
@@ -130,7 +309,7 @@ const Settings = () => {
             Mode de test
           </CardTitle>
           <CardDescription className="text-nebrya-text-muted">
-            Activez le mode test pour simuler les appels sans envoyer au webhook
+            Activez le mode test pour utiliser le pipeline interne au lieu du webhook
           </CardDescription>
         </CardHeader>
         <CardContent className="p-6">
@@ -139,7 +318,7 @@ const Settings = () => {
               <Label className="text-white font-medium">Mode test activé</Label>
               <p className="text-sm text-nebrya-text-muted">
                 {form.test_mode
-                  ? 'Les appels webhook sont simulés'
+                  ? 'Pipeline de production interne (GPT + ElevenLabs + DALL-E + FFmpeg)'
                   : 'Les appels webhook sont envoyés au serveur n8n'}
               </p>
             </div>
@@ -154,30 +333,10 @@ const Settings = () => {
             <div className="mt-4 p-4 rounded-lg bg-amber-500/10 border border-amber-500/20">
               <p className="text-sm text-amber-400 flex items-center gap-2">
                 <TestTube className="w-4 h-4" />
-                Mode test actif - les productions ne seront pas envoyées à n8n
+                Mode test actif — production via le pipeline interne
               </p>
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      {/* API Keys (Future) */}
-      <Card className="nebrya-card opacity-60">
-        <CardHeader className="border-b border-nebrya-border">
-          <CardTitle className="text-lg font-heading font-bold text-white flex items-center gap-2">
-            <Key className="w-5 h-5 text-nebrya-text-muted" />
-            Clés API (Bientôt disponible)
-          </CardTitle>
-          <CardDescription className="text-nebrya-text-muted">
-            Intégrations futures : ElevenLabs, OpenAI, etc.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-6">
-          <div className="text-center py-8">
-            <p className="text-nebrya-text-secondary">
-              Cette section sera disponible dans une prochaine mise à jour
-            </p>
-          </div>
         </CardContent>
       </Card>
 

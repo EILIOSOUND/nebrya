@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { episodesAPI } from '../lib/api';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -36,6 +36,10 @@ import {
   Sparkles,
   Rocket,
   Youtube,
+  Eye,
+  Save,
+  RefreshCw,
+  CheckCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -48,11 +52,13 @@ const EpisodeDetail = () => {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editForm, setEditForm] = useState({});
 
-  useEffect(() => {
-    fetchEpisode();
-  }, [id]);
+  // Script preview state
+  const [scriptContent, setScriptContent] = useState('');
+  const [scriptLoading, setScriptLoading] = useState(false);
+  const [scriptSaving, setScriptSaving] = useState(false);
+  const [scriptEdited, setScriptEdited] = useState(false);
 
-  const fetchEpisode = async () => {
+  const fetchEpisode = useCallback(async () => {
     try {
       const response = await episodesAPI.getOne(id);
       setEpisode(response.data);
@@ -63,27 +69,80 @@ const EpisodeDetail = () => {
     } finally {
       setLoading(false);
     }
+  }, [id, navigate]);
+
+  useEffect(() => {
+    fetchEpisode();
+  }, [fetchEpisode]);
+
+  // Load script when episode has one
+  useEffect(() => {
+    if (episode?.status === 'script_ready' || episode?.status === 'completed') {
+      loadScript();
+    }
+  }, [episode?.id, episode?.status]);
+
+  const loadScript = async () => {
+    try {
+      const response = await episodesAPI.getScript(id);
+      if (response.data.script) {
+        setScriptContent(response.data.script);
+        setScriptEdited(false);
+      }
+    } catch (error) {
+      console.error('Failed to load script:', error);
+    }
   };
 
   const handleGenerateScript = async () => {
-    setActionLoading(true);
+    setScriptLoading(true);
     try {
-      await episodesAPI.generateScript(id);
-      toast.success('Génération du script lancée');
+      const response = await episodesAPI.generateScriptPreview(id);
+      setScriptContent(response.data.script);
+      setScriptEdited(false);
+      toast.success('Script généré ! Relisez-le et lancez la production.');
       fetchEpisode();
     } catch (error) {
       const message = error.response?.data?.detail || 'Erreur lors de la génération';
       toast.error(message);
     } finally {
-      setActionLoading(false);
+      setScriptLoading(false);
     }
   };
 
-  const handleLaunchProduction = async () => {
+  const handleSaveScript = async () => {
+    setScriptSaving(true);
+    try {
+      await episodesAPI.updateScript(id, scriptContent);
+      setScriptEdited(false);
+      toast.success('Script sauvegardé');
+    } catch (error) {
+      toast.error('Erreur lors de la sauvegarde du script');
+    } finally {
+      setScriptSaving(false);
+    }
+  };
+
+  const handleLaunchProductionFromScript = async () => {
+    // Save script first if edited
+    if (scriptEdited) {
+      setScriptSaving(true);
+      try {
+        await episodesAPI.updateScript(id, scriptContent);
+        setScriptEdited(false);
+      } catch (error) {
+        toast.error('Erreur lors de la sauvegarde du script');
+        setScriptSaving(false);
+        return;
+      }
+      setScriptSaving(false);
+    }
+
+    // Now start full production (will use the saved script)
     setActionLoading(true);
     try {
-      await episodesAPI.launchProduction(id);
-      toast.success('Production lancée');
+      await episodesAPI.startFullProduction(id);
+      toast.success('Production lancée avec votre script !');
       fetchEpisode();
     } catch (error) {
       const message = error.response?.data?.detail || 'Erreur lors du lancement';
@@ -109,7 +168,6 @@ const EpisodeDetail = () => {
 
   const handleDelete = async () => {
     if (!window.confirm(`Supprimer l'épisode "${episode.title}" ?`)) return;
-
     try {
       await episodesAPI.delete(id);
       toast.success('Épisode supprimé');
@@ -139,9 +197,12 @@ const EpisodeDetail = () => {
 
   if (!episode) return null;
 
+  const showScriptPanel = episode.status === 'draft' || episode.status === 'script_ready';
+  const hasScript = scriptContent && scriptContent.trim().length > 0;
+
   return (
     <div className="space-y-8" data-testid="episode-detail-page">
-      {/* Back button and header */}
+      {/* Back button */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <Button
           variant="ghost"
@@ -173,57 +234,8 @@ const EpisodeDetail = () => {
 
         {/* Actions */}
         <div className="flex flex-wrap gap-3">
-          {episode.status === 'draft' && (
-            <>
-              <Button
-                onClick={handleGenerateScript}
-                disabled={actionLoading}
-                className="bg-nebrya-info hover:bg-nebrya-info/80 text-white"
-                data-testid="generate-script-btn"
-              >
-                {actionLoading ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Sparkles className="w-4 h-4 mr-2" />
-                )}
-                Générer le script
-              </Button>
-              <Button
-                onClick={handleLaunchProduction}
-                disabled={actionLoading}
-                className="btn-primary"
-                data-testid="launch-production-btn"
-              >
-                {actionLoading ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Rocket className="w-4 h-4 mr-2" />
-                )}
-                Lancer production
-              </Button>
-            </>
-          )}
-          {episode.status === 'script_ready' && (
-            <Button
-              onClick={handleLaunchProduction}
-              disabled={actionLoading}
-              className="btn-primary"
-              data-testid="launch-production-btn"
-            >
-              {actionLoading ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Rocket className="w-4 h-4 mr-2" />
-              )}
-              Lancer production
-            </Button>
-          )}
           {episode.youtube_url && (
-            <a
-              href={episode.youtube_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a href={episode.youtube_url} target="_blank" rel="noopener noreferrer">
               <Button className="bg-red-600 hover:bg-red-700 text-white">
                 <Youtube className="w-4 h-4 mr-2" />
                 Voir sur YouTube
@@ -253,7 +265,6 @@ const EpisodeDetail = () => {
 
       {/* Details grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main info */}
         <Card className="lg:col-span-2 nebrya-card">
           <CardHeader className="border-b border-nebrya-border">
             <CardTitle className="text-lg font-heading font-bold text-white flex items-center gap-2">
@@ -264,44 +275,30 @@ const EpisodeDetail = () => {
           <CardContent className="p-6">
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">
-                  Catégorie
-                </dt>
+                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">Catégorie</dt>
                 <dd className="mt-1 text-white">{episode.category}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">
-                  Ton
-                </dt>
+                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">Ton</dt>
                 <dd className="mt-1 text-white">{episode.tone}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">
-                  Durée cible
-                </dt>
+                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">Durée cible</dt>
                 <dd className="mt-1 text-white flex items-center gap-2">
                   <Clock className="w-4 h-4 text-nebrya-text-muted" />
                   {episode.duration}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">
-                  Format
-                </dt>
+                <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">Format</dt>
                 <dd className="mt-1 text-white">{episode.format}</dd>
               </div>
               {episode.youtube_url && (
                 <div className="sm:col-span-2">
-                  <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">
-                    URL YouTube
-                  </dt>
+                  <dt className="text-sm font-medium text-nebrya-text-muted uppercase tracking-wider">URL YouTube</dt>
                   <dd className="mt-1">
-                    <a
-                      href={episode.youtube_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-nebrya-primary hover:text-nebrya-primary-hover flex items-center gap-2"
-                    >
+                    <a href={episode.youtube_url} target="_blank" rel="noopener noreferrer"
+                      className="text-nebrya-primary hover:text-nebrya-primary-hover flex items-center gap-2">
                       {episode.youtube_url}
                       <ExternalLink className="w-4 h-4" />
                     </a>
@@ -312,7 +309,6 @@ const EpisodeDetail = () => {
           </CardContent>
         </Card>
 
-        {/* Timeline */}
         <Card className="nebrya-card">
           <CardHeader className="border-b border-nebrya-border">
             <CardTitle className="text-lg font-heading font-bold text-white flex items-center gap-2">
@@ -338,6 +334,153 @@ const EpisodeDetail = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Script Preview/Edit Panel */}
+      {showScriptPanel && (
+        <Card className="nebrya-card overflow-hidden" data-testid="script-panel">
+          <CardHeader className="border-b border-nebrya-border">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg font-heading font-bold text-white flex items-center gap-2">
+                <FileText className="w-5 h-5 text-nebrya-info" />
+                Script de l'épisode
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                {hasScript && scriptEdited && (
+                  <span className="text-xs text-amber-400 flex items-center gap-1">
+                    <Pencil className="w-3 h-3" /> Modifié (non sauvegardé)
+                  </span>
+                )}
+                {hasScript && !scriptEdited && (
+                  <span className="text-xs text-emerald-400 flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3" /> Prêt
+                  </span>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-6 space-y-4">
+            {!hasScript ? (
+              /* No script yet - show generate button */
+              <div className="text-center py-8 space-y-4">
+                <div className="w-16 h-16 mx-auto rounded-full bg-nebrya-primary/10 flex items-center justify-center">
+                  <Sparkles className="w-8 h-8 text-nebrya-primary" />
+                </div>
+                <div>
+                  <p className="text-white font-medium">Aucun script généré</p>
+                  <p className="text-sm text-nebrya-text-muted mt-1">
+                    Générez le script avec GPT-4o, relisez-le et modifiez-le avant de lancer la production vidéo.
+                  </p>
+                </div>
+                <Button
+                  onClick={handleGenerateScript}
+                  disabled={scriptLoading || !episode.description}
+                  className="btn-primary"
+                  data-testid="generate-script-preview-btn"
+                >
+                  {scriptLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Génération en cours...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2" />
+                      Générer le script
+                    </>
+                  )}
+                </Button>
+                {!episode.description && (
+                  <p className="text-xs text-amber-400">
+                    Ajoutez une description détaillée pour générer le script
+                  </p>
+                )}
+              </div>
+            ) : (
+              /* Script exists - show editor */
+              <>
+                <div className="relative">
+                  <Textarea
+                    value={scriptContent}
+                    onChange={(e) => {
+                      setScriptContent(e.target.value);
+                      setScriptEdited(true);
+                    }}
+                    className="nebrya-input min-h-[400px] font-mono text-sm leading-relaxed resize-y"
+                    placeholder="Le script apparaîtra ici..."
+                    data-testid="script-editor"
+                  />
+                  <div className="absolute bottom-3 right-3 text-xs text-nebrya-text-muted">
+                    {scriptContent.split(/\s+/).filter(Boolean).length} mots
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    onClick={handleGenerateScript}
+                    disabled={scriptLoading}
+                    variant="outline"
+                    className="btn-secondary"
+                    data-testid="regenerate-script-btn"
+                  >
+                    {scriptLoading ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                    )}
+                    Régénérer
+                  </Button>
+
+                  {scriptEdited && (
+                    <Button
+                      onClick={handleSaveScript}
+                      disabled={scriptSaving}
+                      variant="outline"
+                      className="btn-secondary"
+                      data-testid="save-script-btn"
+                    >
+                      {scriptSaving ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4 mr-2" />
+                      )}
+                      Sauvegarder
+                    </Button>
+                  )}
+
+                  <div className="flex-1" />
+
+                  <Button
+                    onClick={handleLaunchProductionFromScript}
+                    disabled={actionLoading || scriptSaving}
+                    className="btn-primary"
+                    data-testid="launch-production-from-script-btn"
+                  >
+                    {actionLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Lancement...
+                      </>
+                    ) : (
+                      <>
+                        <Rocket className="w-4 h-4 mr-2" />
+                        Valider et lancer la production
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                <div className="p-3 rounded-lg bg-nebrya-bg-tertiary">
+                  <p className="text-xs text-nebrya-text-muted">
+                    Relisez et modifiez le script ci-dessus. La production utilisera exactement ce texte pour la narration vocale, les images et les sous-titres.
+                    Chaque bloc <code className="text-nebrya-primary">[SCENE X: ...]</code> deviendra une scène de la vidéo.
+                  </p>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Production Panel */}
       <ProductionPanel episode={episode} onUpdate={fetchEpisode} />
@@ -431,9 +574,7 @@ const EpisodeDetail = () => {
               className="btn-primary"
               data-testid="save-edit-btn"
             >
-              {actionLoading ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : null}
+              {actionLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
               Enregistrer
             </Button>
           </DialogFooter>

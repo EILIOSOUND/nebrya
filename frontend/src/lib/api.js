@@ -47,13 +47,22 @@ export const episodesAPI = {
   update: (id, data) => api.put(`/episodes/${id}`, data),
   delete: (id) => api.delete(`/episodes/${id}`),
   generateScript: (id) => api.post(`/episodes/${id}/generate-script`),
+  generateScriptPreview: (id) => api.post(`/episodes/${id}/generate-script-preview`),
+  getScript: (id) => api.get(`/episodes/${id}/script`),
+  updateScript: (id, script) => api.put(`/episodes/${id}/script`, { script }),
   launchProduction: (id) => api.post(`/episodes/${id}/launch-production`),
+  startFullProduction: (id) => api.post(`/episodes/${id}/start-full-production`),
 };
 
 // Settings
 export const settingsAPI = {
   get: () => api.get('/settings'),
   update: (data) => api.put('/settings', data),
+};
+
+// Voices
+export const voicesAPI = {
+  getAll: () => api.get('/voices'),
 };
 
 // Activity logs

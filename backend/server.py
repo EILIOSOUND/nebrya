@@ -680,6 +680,57 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
         "in_production": producing + script_ready
     }
 
+# ============ VOICES ============
+
+# Curated list of popular ElevenLabs voices (French-friendly)
+CURATED_VOICES = [
+    {"voice_id": "GBv7mTt0atIp3Br8iCZE", "name": "Thomas", "category": "premade", "labels": {"language": "French", "gender": "male", "accent": "French"}, "preview_url": "", "is_french": True},
+    {"voice_id": "IKne3meq5aSn9XLyUdCD", "name": "Charlie", "category": "premade", "labels": {"language": "French", "gender": "male", "accent": "French"}, "preview_url": "", "is_french": True},
+    {"voice_id": "onwK4e9ZLuTAKqWW03F9", "name": "Daniel", "category": "premade", "labels": {"language": "Multilingual", "gender": "male", "accent": "British"}, "preview_url": "", "is_french": False},
+    {"voice_id": "pFZP5JQG7iQjIQuC4Bku", "name": "Lily", "category": "premade", "labels": {"language": "Multilingual", "gender": "female", "accent": "British"}, "preview_url": "", "is_french": False},
+    {"voice_id": "TX3LPaxmHKxFdv7VOQHJ", "name": "Liam", "category": "premade", "labels": {"language": "Multilingual", "gender": "male", "accent": "American"}, "preview_url": "", "is_french": False},
+    {"voice_id": "XB0fDUnXU5powFXDhCwa", "name": "Charlotte", "category": "premade", "labels": {"language": "Multilingual", "gender": "female", "accent": "Swedish"}, "preview_url": "", "is_french": False},
+    {"voice_id": "pqHfZKP75CvOlQylNhV4", "name": "Bill", "category": "premade", "labels": {"language": "Multilingual", "gender": "male", "accent": "American"}, "preview_url": "", "is_french": False},
+    {"voice_id": "nPczCjzI2devNBz1zQrb", "name": "Brian", "category": "premade", "labels": {"language": "Multilingual", "gender": "male", "accent": "American"}, "preview_url": "", "is_french": False},
+]
+
+@api_router.get("/voices")
+async def get_voices(current_user: dict = Depends(get_current_user)):
+    """Fetch available ElevenLabs voices. Tries API first, falls back to curated list."""
+    elevenlabs_key = os.environ.get("ELEVENLABS_API_KEY")
+    if not elevenlabs_key:
+        raise HTTPException(status_code=500, detail="Clé ElevenLabs non configurée")
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            resp = await http.get(
+                "https://api.elevenlabs.io/v1/voices",
+                headers={"xi-api-key": elevenlabs_key},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+
+        voices = []
+        for v in data.get("voices", []):
+            labels = v.get("labels", {})
+            lang = labels.get("language", "").lower()
+            accent = labels.get("accent", "").lower()
+            is_french = "french" in lang or "french" in accent or "français" in lang
+            voices.append({
+                "voice_id": v["voice_id"],
+                "name": v["name"],
+                "category": v.get("category", ""),
+                "labels": labels,
+                "preview_url": v.get("preview_url", ""),
+                "is_french": is_french,
+            })
+        voices.sort(key=lambda x: (not x["is_french"], x["name"]))
+        return {"voices": voices, "source": "api"}
+
+    except Exception as e:
+        logger.warning(f"ElevenLabs API unavailable ({e}), using curated voice list")
+        return {"voices": CURATED_VOICES, "source": "curated"}
+
 # ============ ROOT ============
 
 @api_router.get("/")
@@ -744,6 +795,10 @@ async def run_full_production(episode: dict, user: dict):
         burn_subtitles, get_audio_duration
     )
     
+    # Fetch voice_id from settings
+    settings = await db.settings.find_one({}, {"_id": 0})
+    selected_voice_id = settings.get("voice_id") if settings else None
+    
     # Create job from episode data
     job = ProductionJob(
         episode_id=episode["id"],
@@ -777,10 +832,21 @@ async def run_full_production(episode: dict, user: dict):
                 }}
             )
         
-        # Step 1: Generate script (10%)
-        await update_progress(5, "Generation du script avec GPT-4o...")
-        job.script = await production_service.generate_script(job)
-        await update_progress(10, "Script genere")
+        # Step 1: Generate script or use existing one (10%)
+        existing_script = episode.get("script")
+        if existing_script and existing_script.strip():
+            await update_progress(5, "Utilisation du script existant...")
+            job.script = existing_script
+            await update_progress(10, "Script charge")
+        else:
+            await update_progress(5, "Generation du script avec GPT-4o...")
+            job.script = await production_service.generate_script(job)
+            # Save generated script to DB
+            await db.episodes.update_one(
+                {"id": job.episode_id},
+                {"$set": {"script": job.script}}
+            )
+            await update_progress(10, "Script genere")
         
         # Step 2: Parse scenes (15%)
         await update_progress(15, "Analyse des scenes...")
@@ -795,7 +861,7 @@ async def run_full_production(episode: dict, user: dict):
             await update_progress(int(progress), f"Voix scene {i+1}/{len(job.scenes)}...")
             
             audio_path = AUDIO_DIR / f"{job.episode_id}_scene_{i}.mp3"
-            await production_service.generate_voice(scene.text, audio_path)
+            await production_service.generate_voice(scene.text, audio_path, voice_id=selected_voice_id)
             scene.audio_path = str(audio_path)
         
         await update_progress(50, "Narration vocale terminee")
@@ -1040,6 +1106,92 @@ async def get_episode_script(episode_id: str, current_user: dict = Depends(get_c
         "script": episode.get("script", ""),
         "youtube_metadata": episode.get("youtube_metadata", {})
     }
+
+# ============ SCRIPT PREVIEW & EDIT ============
+
+class ScriptUpdate(BaseModel):
+    script: str
+
+@api_router.post("/episodes/{episode_id}/generate-script-preview")
+async def generate_script_preview(
+    episode_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """Generate script only (no production) and save it for preview/editing"""
+    from services.production_service import production_service, ProductionJob
+
+    episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
+    if not episode:
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+
+    try:
+        job = ProductionJob(
+            episode_id=episode["id"],
+            title=episode["title"],
+            description=episode["description"],
+            category=episode["category"],
+            tone=episode["tone"],
+            duration=episode["duration"],
+            format=episode["format"],
+        )
+        script = await production_service.generate_script(job)
+
+        await db.episodes.update_one(
+            {"id": episode_id},
+            {"$set": {
+                "script": script,
+                "status": "script_ready",
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+
+        await log_activity(
+            action="script_generated",
+            entity_type="episode",
+            entity_id=episode_id,
+            entity_title=episode["title"],
+            user_id=current_user["id"],
+            user_name=current_user["name"]
+        )
+
+        return {"script": script, "status": "script_ready"}
+
+    except Exception as e:
+        logger.error(f"Script generation error: {e}")
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la génération du script: {str(e)}")
+
+
+@api_router.put("/episodes/{episode_id}/script")
+async def update_episode_script(
+    episode_id: str,
+    payload: ScriptUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+    """Update the script of an episode (user editing before production)"""
+    episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
+    if not episode:
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+
+    await db.episodes.update_one(
+        {"id": episode_id},
+        {"$set": {
+            "script": payload.script,
+            "status": "script_ready",
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+
+    await log_activity(
+        action="script_edited",
+        entity_type="episode",
+        entity_id=episode_id,
+        entity_title=episode["title"],
+        user_id=current_user["id"],
+        user_name=current_user["name"]
+    )
+
+    return {"message": "Script mis à jour", "script": payload.script}
+
 
 # Include router
 app.include_router(api_router)

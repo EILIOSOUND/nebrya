@@ -336,15 +336,11 @@ Génère le script complet maintenant."""
 
     # ============ VOICE GENERATION ============
     
-    async def generate_voice(self, text: str, output_path: Path) -> Path:
+    async def generate_voice(self, text: str, output_path: Path, voice_id: str = None) -> Path:
         """Generate voice narration using ElevenLabs
         
-        Settings:
-        - Model: eleven_multilingual_v2
-        - Voice: Thomas (French, deep narrative)
-        - Stability: 0.5
-        - Similarity boost: 0.75
-        - Speaking rate: 0.9
+        Args:
+            voice_id: Optional override from settings. Falls back to ELEVENLABS_VOICE_ID constant.
         """
         from elevenlabs import ElevenLabs
         from elevenlabs.types import VoiceSettings
@@ -358,17 +354,16 @@ Génère le script complet maintenant."""
         clean_text = text
         clean_text = re.sub(r'\[PAUSE\]', ' ... ', clean_text)
         clean_text = re.sub(r'\[SCENE[^\]]*\]', '', clean_text)
-        # Remove multiple spaces/newlines that cause breath artifacts
         clean_text = re.sub(r'\n+', ' ', clean_text)
         clean_text = re.sub(r'\s{2,}', ' ', clean_text)
         clean_text = clean_text.strip()
         
-        logger.info(f"Generating voice for {len(clean_text)} characters")
+        selected_voice = voice_id or ELEVENLABS_VOICE_ID
+        logger.info(f"Generating voice ({selected_voice}) for {len(clean_text)} characters")
         
-        # Generate audio with configured settings
         audio_generator = client.text_to_speech.convert(
             text=clean_text,
-            voice_id=ELEVENLABS_VOICE_ID,
+            voice_id=selected_voice,
             model_id=ELEVENLABS_MODEL,
             voice_settings=VoiceSettings(
                 stability=VOICE_SETTINGS["stability"],
@@ -378,12 +373,10 @@ Génère le script complet maintenant."""
             )
         )
         
-        # Collect audio bytes
         audio_data = b""
         for chunk in audio_generator:
             audio_data += chunk
         
-        # Save to file
         with open(output_path, "wb") as f:
             f.write(audio_data)
         
