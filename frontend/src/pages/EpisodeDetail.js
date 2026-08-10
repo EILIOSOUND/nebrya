@@ -40,6 +40,7 @@ import {
   Save,
   RefreshCw,
   CheckCircle,
+  Euro,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -57,6 +58,10 @@ const EpisodeDetail = () => {
   const [scriptLoading, setScriptLoading] = useState(false);
   const [scriptSaving, setScriptSaving] = useState(false);
   const [scriptEdited, setScriptEdited] = useState(false);
+
+  // Cost estimate state
+  const [costEstimate, setCostEstimate] = useState(null);
+  const [costLoading, setCostLoading] = useState(false);
 
   const fetchEpisode = useCallback(async () => {
     try {
@@ -88,9 +93,22 @@ const EpisodeDetail = () => {
       if (response.data.script) {
         setScriptContent(response.data.script);
         setScriptEdited(false);
+        fetchCostEstimate();
       }
     } catch (error) {
       console.error('Failed to load script:', error);
+    }
+  };
+
+  const fetchCostEstimate = async () => {
+    setCostLoading(true);
+    try {
+      const response = await episodesAPI.getCostEstimate(id);
+      setCostEstimate(response.data);
+    } catch (error) {
+      console.error('Failed to fetch cost estimate:', error);
+    } finally {
+      setCostLoading(false);
     }
   };
 
@@ -102,6 +120,8 @@ const EpisodeDetail = () => {
       setScriptEdited(false);
       toast.success('Script généré ! Relisez-le et lancez la production.');
       fetchEpisode();
+      // Fetch cost after script generation
+      setTimeout(fetchCostEstimate, 500);
     } catch (error) {
       const message = error.response?.data?.detail || 'Erreur lors de la génération';
       toast.error(message);
@@ -116,6 +136,7 @@ const EpisodeDetail = () => {
       await episodesAPI.updateScript(id, scriptContent);
       setScriptEdited(false);
       toast.success('Script sauvegardé');
+      fetchCostEstimate();
     } catch (error) {
       toast.error('Erreur lors de la sauvegarde du script');
     } finally {
@@ -469,6 +490,55 @@ const EpisodeDetail = () => {
                     )}
                   </Button>
                 </div>
+
+                {/* Cost Estimate */}
+                {costLoading && (
+                  <div className="flex items-center gap-2 p-4 rounded-lg bg-nebrya-bg-tertiary">
+                    <Loader2 className="w-4 h-4 animate-spin text-nebrya-primary" />
+                    <span className="text-sm text-nebrya-text-secondary">Calcul de l'estimation...</span>
+                  </div>
+                )}
+                {costEstimate?.has_estimate && !costLoading && (
+                  <div className="p-4 rounded-lg border border-nebrya-border bg-nebrya-bg-tertiary space-y-3" data-testid="cost-estimate-panel">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-semibold text-white flex items-center gap-2">
+                        <Euro className="w-4 h-4 text-emerald-400" />
+                        Coût estimé de la production
+                      </h4>
+                      <span className="text-lg font-bold text-emerald-400" data-testid="cost-total">
+                        ~{costEstimate.total_cost.toFixed(2)} €
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {costEstimate.breakdown.map((item, i) => (
+                        <div key={i} className="flex items-center justify-between text-sm" data-testid={`cost-row-${i}`}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-nebrya-text-secondary">{item.service}</span>
+                            <span className="text-xs text-nebrya-text-muted">({item.detail})</span>
+                            {item.already_paid && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 whitespace-nowrap">déjà payé</span>
+                            )}
+                          </div>
+                          <span className="text-white font-medium tabular-nums ml-2">{item.cost.toFixed(3)} €</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {costEstimate.metrics && (
+                      <div className="flex flex-wrap gap-3 pt-2 border-t border-nebrya-border text-xs text-nebrya-text-muted">
+                        <span>{costEstimate.metrics.word_count.toLocaleString()} mots</span>
+                        <span>{costEstimate.metrics.tts_chars.toLocaleString()} car. narration</span>
+                        <span>{costEstimate.metrics.scene_count} scènes</span>
+                        <span>~{costEstimate.metrics.estimated_duration_min} min</span>
+                      </div>
+                    )}
+
+                    <p className="text-[10px] text-nebrya-text-muted italic">
+                      Estimation indicative basée sur les tarifs configurés dans les paramètres. Le coût réel peut varier.
+                    </p>
+                  </div>
+                )}
 
                 <div className="p-3 rounded-lg bg-nebrya-bg-tertiary">
                   <p className="text-xs text-nebrya-text-muted">

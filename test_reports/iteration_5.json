@@ -1,0 +1,101 @@
+{
+  "summary": "Comprehensive testing of Cost Estimation feature (iteration 5). All 13 backend tests passed (100%). All frontend UI tests passed. Both pricing settings and cost estimate panel are fully functional.",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+
+  "passed_tests": [
+    "Feature 1: GET /api/settings returns price_gpt_per_1k_tokens (default 0.005)",
+    "Feature 1: GET /api/settings returns price_elevenlabs_per_1k_chars (default 0.18)",
+    "Feature 1: GET /api/settings returns price_dalle_per_image (default 0.04)",
+    "Feature 2: PUT /api/settings updates pricing fields and persists correctly",
+    "Feature 3: GET /api/episodes/{id}/cost-estimate returns detailed breakdown with total_cost, currency EUR",
+    "Feature 3: Cost estimate breakdown has 3 items (GPT, ElevenLabs, DALL-E) with service, cost, detail, unit_price, already_paid",
+    "Feature 3: Cost estimate includes metrics (word_count, char_count, tts_chars, scene_count, estimated_duration_min)",
+    "Feature 4: Cost estimate returns has_estimate: false with message when episode has no script",
+    "Feature 5: Settings page shows 'Tarifs unitaires' card (data-testid='pricing-card')",
+    "Feature 5: GPT price input (data-testid='price-gpt-input') shows 0.005",
+    "Feature 5: ElevenLabs price input (data-testid='price-elevenlabs-input') shows 0.18",
+    "Feature 5: DALL-E price input (data-testid='price-dalle-input') shows 0.04",
+    "Feature 6: Episode detail shows cost estimate panel (data-testid='cost-estimate-panel')",
+    "Feature 6: Cost total (data-testid='cost-total') shows ~0.05 €",
+    "Feature 6: Cost rows (data-testid='cost-row-0/1/2') show GPT, ElevenLabs, DALL-E breakdown",
+    "Feature 6: Metrics show word count, character count, scene count, duration",
+    "Regression: Auth login works with test@nebrya.com / Test1234!",
+    "Regression: Auth login with invalid credentials returns 401",
+    "Regression: Episodes CRUD (create, read, update, delete) works",
+    "Regression: Settings CRUD works",
+    "Regression: Voices endpoint returns voices list",
+    "Regression: Script GET/PUT operations work"
+  ],
+
+  "test_report_links": [
+    "/app/backend/tests/test_cost_estimate.py",
+    "/app/test_reports/pytest/pytest_results_iteration5.xml"
+  ],
+
+  "action_items": [],
+
+  "critical_code_review_comments": [
+    "Cost estimation correctly parses [SCENE X: ...] markers for scene counting",
+    "GPT cost marked as 'already_paid' since script generation already happened",
+    "All data-testid attributes properly implemented for testing",
+    "Currency correctly set to EUR as specified"
+  ],
+
+  "updated_files": [
+    "/app/backend/tests/test_cost_estimate.py"
+  ],
+
+  "success_rate": {
+    "backend": "100% (13/13 tests passed)",
+    "frontend": "100% (all UI elements working)"
+  },
+
+  "test_credentials": {
+    "email": "test@nebrya.com",
+    "password": "Test1234!"
+  },
+
+  "seed_data_creation": "Used existing test episode ID: 73ece7e8-2200-4f19-9def-fd2d1ea565f2. Created temporary test episodes during backend tests (cleaned up after).",
+
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+
+  "context_for_next_testing_agent": "Cost estimation feature fully tested and working. Key endpoints: GET /api/settings (returns pricing defaults), PUT /api/settings (updates pricing), GET /api/episodes/{id}/cost-estimate (returns breakdown). Frontend: Settings page has 'Tarifs unitaires' card with 3 editable inputs. Episode detail page shows cost estimate panel when script exists. Test file at /app/backend/tests/test_cost_estimate.py covers all new endpoints and regression tests.",
+
+  "features_verified": {
+    "pricing_settings": {
+      "backend": {
+        "GET /api/settings": "Returns price_gpt_per_1k_tokens (0.005), price_elevenlabs_per_1k_chars (0.18), price_dalle_per_image (0.04)",
+        "PUT /api/settings": "Updates and persists pricing fields"
+      },
+      "frontend": {
+        "Settings page": "'Tarifs unitaires' card with Euro icon",
+        "GPT input": "data-testid='price-gpt-input' - editable number input",
+        "ElevenLabs input": "data-testid='price-elevenlabs-input' - editable number input",
+        "DALL-E input": "data-testid='price-dalle-input' - editable number input"
+      }
+    },
+    "cost_estimate": {
+      "backend": {
+        "GET /api/episodes/{id}/cost-estimate (with script)": "Returns has_estimate=true, total_cost, currency=EUR, breakdown (3 items), metrics",
+        "GET /api/episodes/{id}/cost-estimate (no script)": "Returns has_estimate=false with message"
+      },
+      "frontend": {
+        "Cost estimate panel": "data-testid='cost-estimate-panel' - shows when script exists",
+        "Cost total": "data-testid='cost-total' - displays ~X.XX €",
+        "Cost rows": "data-testid='cost-row-0/1/2' - GPT, ElevenLabs, DALL-E breakdown",
+        "Metrics": "Shows word count, character count, scene count, duration"
+      }
+    }
+  }
+}

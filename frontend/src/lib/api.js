@@ -50,6 +50,7 @@ export const episodesAPI = {
   generateScriptPreview: (id) => api.post(`/episodes/${id}/generate-script-preview`),
   getScript: (id) => api.get(`/episodes/${id}/script`),
   updateScript: (id, script) => api.put(`/episodes/${id}/script`, { script }),
+  getCostEstimate: (id) => api.get(`/episodes/${id}/cost-estimate`),
   launchProduction: (id) => api.post(`/episodes/${id}/launch-production`),
   startFullProduction: (id) => api.post(`/episodes/${id}/start-full-production`),
 };

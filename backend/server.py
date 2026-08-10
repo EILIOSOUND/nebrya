@@ -101,6 +101,9 @@ class SettingsUpdate(BaseModel):
     test_mode: Optional[bool] = None
     voice_id: Optional[str] = None
     voice_name: Optional[str] = None
+    price_gpt_per_1k_tokens: Optional[float] = None
+    price_elevenlabs_per_1k_chars: Optional[float] = None
+    price_dalle_per_image: Optional[float] = None
 
 class SettingsResponse(BaseModel):
     id: str
@@ -109,6 +112,9 @@ class SettingsResponse(BaseModel):
     test_mode: bool
     voice_id: Optional[str] = None
     voice_name: Optional[str] = None
+    price_gpt_per_1k_tokens: float = 0.005
+    price_elevenlabs_per_1k_chars: float = 0.18
+    price_dalle_per_image: float = 0.04
     updated_at: str
 
 class ProductionUpdatePayload(BaseModel):
@@ -612,6 +618,9 @@ async def get_settings(current_user: dict = Depends(get_current_user)):
             "webhook_url": "",
             "webhook_secret": "",
             "test_mode": True,
+            "price_gpt_per_1k_tokens": 0.005,
+            "price_elevenlabs_per_1k_chars": 0.18,
+            "price_dalle_per_image": 0.04,
             "updated_at": datetime.now(timezone.utc).isoformat()
         }
         await db.settings.insert_one(settings)
@@ -628,6 +637,9 @@ async def update_settings(settings_data: SettingsUpdate, current_user: dict = De
             "webhook_url": "",
             "webhook_secret": "",
             "test_mode": True,
+            "price_gpt_per_1k_tokens": 0.005,
+            "price_elevenlabs_per_1k_chars": 0.18,
+            "price_dalle_per_image": 0.04,
             "updated_at": datetime.now(timezone.utc).isoformat()
         }
         await db.settings.insert_one(settings)
@@ -1191,6 +1203,97 @@ async def update_episode_script(
     )
 
     return {"message": "Script mis à jour", "script": payload.script}
+
+
+# ============ COST ESTIMATE ============
+
+@api_router.get("/episodes/{episode_id}/cost-estimate")
+async def get_cost_estimate(episode_id: str, current_user: dict = Depends(get_current_user)):
+    """Calculate estimated production cost based on script content and unit prices from settings"""
+    import re as _re
+
+    episode = await db.episodes.find_one({"id": episode_id}, {"_id": 0})
+    if not episode:
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+
+    script = episode.get("script", "")
+    if not script or not script.strip():
+        return {"has_estimate": False, "message": "Aucun script disponible pour estimer le coût"}
+
+    # Fetch pricing from settings
+    settings = await db.settings.find_one({}, {"_id": 0}) or {}
+    price_gpt = settings.get("price_gpt_per_1k_tokens", 0.005)
+    price_tts = settings.get("price_elevenlabs_per_1k_chars", 0.18)
+    price_img = settings.get("price_dalle_per_image", 0.04)
+
+    # Parse script metrics
+    char_count = len(script)
+    word_count = len(script.split())
+    # Count scenes
+    scene_count = len(_re.findall(r'\[SCENE\s*\d+', script, _re.IGNORECASE))
+    if scene_count == 0:
+        # Fallback: count paragraphs > 50 chars
+        scene_count = len([p for p in script.split('\n\n') if len(p.strip()) > 50])
+    scene_count = max(scene_count, 1)
+
+    # Clean text for TTS char count (remove markers)
+    clean_for_tts = _re.sub(r'\[PAUSE\]', '...', script)
+    clean_for_tts = _re.sub(r'\[SCENE[^\]]*\]', '', clean_for_tts)
+    clean_for_tts = _re.sub(r'\s+', ' ', clean_for_tts).strip()
+    tts_chars = len(clean_for_tts)
+
+    # Estimate GPT tokens (~0.75 tokens per word for French text)
+    estimated_tokens = int(word_count * 0.75)
+    # GPT cost: prompt + response tokens (~2x script tokens for system prompt + response)
+    gpt_tokens_total = estimated_tokens * 2
+    gpt_cost = (gpt_tokens_total / 1000) * price_gpt
+
+    # ElevenLabs cost
+    tts_cost = (tts_chars / 1000) * price_tts
+
+    # DALL-E cost (1 image per scene)
+    dalle_cost = scene_count * price_img
+
+    # Estimated duration (150 words/minute for French narration)
+    estimated_duration_min = round(word_count / 150, 1)
+
+    total_cost = round(gpt_cost + tts_cost + dalle_cost, 2)
+
+    return {
+        "has_estimate": True,
+        "total_cost": total_cost,
+        "currency": "EUR",
+        "breakdown": [
+            {
+                "service": "GPT-4o (script)",
+                "cost": round(gpt_cost, 3),
+                "detail": f"~{gpt_tokens_total:,} tokens",
+                "unit_price": f"{price_gpt}€ / 1k tokens",
+                "already_paid": True,
+            },
+            {
+                "service": "ElevenLabs (narration)",
+                "cost": round(tts_cost, 3),
+                "detail": f"{tts_chars:,} caractères",
+                "unit_price": f"{price_tts}€ / 1k caractères",
+                "already_paid": False,
+            },
+            {
+                "service": "DALL-E (images)",
+                "cost": round(dalle_cost, 3),
+                "detail": f"{scene_count} images",
+                "unit_price": f"{price_img}€ / image",
+                "already_paid": False,
+            },
+        ],
+        "metrics": {
+            "word_count": word_count,
+            "char_count": char_count,
+            "tts_chars": tts_chars,
+            "scene_count": scene_count,
+            "estimated_duration_min": estimated_duration_min,
+        },
+    }
 
 
 # Include router

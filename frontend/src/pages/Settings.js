@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
-import { Settings as SettingsIcon, Webhook, Key, TestTube, Loader2, Save, CheckCircle, Mic, Play, Volume2 } from 'lucide-react';
+import { Settings as SettingsIcon, Webhook, Key, TestTube, Loader2, Save, CheckCircle, Mic, Play, Volume2, Euro } from 'lucide-react';
 import { toast } from 'sonner';
 
 const Settings = () => {
@@ -28,6 +28,9 @@ const Settings = () => {
     test_mode: true,
     voice_id: '',
     voice_name: '',
+    price_gpt_per_1k_tokens: 0.005,
+    price_elevenlabs_per_1k_chars: 0.18,
+    price_dalle_per_image: 0.04,
   });
 
   useEffect(() => {
@@ -45,6 +48,9 @@ const Settings = () => {
         test_mode: response.data.test_mode ?? true,
         voice_id: response.data.voice_id || '',
         voice_name: response.data.voice_name || '',
+        price_gpt_per_1k_tokens: response.data.price_gpt_per_1k_tokens ?? 0.005,
+        price_elevenlabs_per_1k_chars: response.data.price_elevenlabs_per_1k_chars ?? 0.18,
+        price_dalle_per_image: response.data.price_dalle_per_image ?? 0.04,
       });
     } catch (error) {
       toast.error('Erreur lors du chargement des paramètres');
@@ -337,6 +343,67 @@ const Settings = () => {
               </p>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Pricing / Tarifs unitaires */}
+      <Card className="nebrya-card" data-testid="pricing-card">
+        <CardHeader className="border-b border-nebrya-border">
+          <CardTitle className="text-lg font-heading font-bold text-white flex items-center gap-2">
+            <Euro className="w-5 h-5 text-emerald-400" />
+            Tarifs unitaires
+          </CardTitle>
+          <CardDescription className="text-nebrya-text-muted">
+            Définissez les coûts unitaires pour l'estimation avant production. Ces valeurs sont utilisées pour calculer le coût estimé de chaque épisode.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-6 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div className="form-group">
+              <Label className="form-label text-sm">GPT-4o (€ / 1k tokens)</Label>
+              <Input
+                type="number"
+                step="0.001"
+                min="0"
+                value={form.price_gpt_per_1k_tokens}
+                onChange={(e) => setForm({ ...form, price_gpt_per_1k_tokens: parseFloat(e.target.value) || 0 })}
+                className="nebrya-input"
+                data-testid="price-gpt-input"
+              />
+              <p className="text-xs text-nebrya-text-muted mt-1">Génération du script</p>
+            </div>
+            <div className="form-group">
+              <Label className="form-label text-sm">ElevenLabs (€ / 1k caractères)</Label>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.price_elevenlabs_per_1k_chars}
+                onChange={(e) => setForm({ ...form, price_elevenlabs_per_1k_chars: parseFloat(e.target.value) || 0 })}
+                className="nebrya-input"
+                data-testid="price-elevenlabs-input"
+              />
+              <p className="text-xs text-nebrya-text-muted mt-1">Narration vocale</p>
+            </div>
+            <div className="form-group">
+              <Label className="form-label text-sm">DALL-E (€ / image)</Label>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.price_dalle_per_image}
+                onChange={(e) => setForm({ ...form, price_dalle_per_image: parseFloat(e.target.value) || 0 })}
+                className="nebrya-input"
+                data-testid="price-dalle-input"
+              />
+              <p className="text-xs text-nebrya-text-muted mt-1">Images des scènes</p>
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-nebrya-bg-tertiary">
+            <p className="text-xs text-nebrya-text-muted">
+              Ces tarifs servent à calculer une estimation indicative du coût avant de lancer la production. Ajustez-les selon votre abonnement ou vos tarifs réels.
+            </p>
+          </div>
         </CardContent>
       </Card>
 
