@@ -294,7 +294,7 @@ def add_background_music(video_path: Path, music_path: Path, output_path: Path, 
         "-stream_loop", "-1", "-i", str(music_path),
         "-filter_complex",
         f"[1:a]volume={volume},afade=t=in:d=2,afade=t=out:st={max(0,dur-3)}:d=3[m];"
-        f"[0:a][m]amix=inputs=2:duration=first:dropout_transition=3[a]",
+        f"[0:a][m]amix=inputs=2:duration=first:dropout_transition=3:normalize=0[a]",
         "-map", "0:v", "-map", "[a]",
         "-c:v", "copy", "-c:a", AUDIO_CODEC, "-b:a", AUDIO_BITRATE,
         "-movflags", "+faststart", "-shortest",
