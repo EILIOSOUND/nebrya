@@ -99,12 +99,16 @@ class SettingsUpdate(BaseModel):
     webhook_url: Optional[str] = None
     webhook_secret: Optional[str] = None
     test_mode: Optional[bool] = None
+    voice_id: Optional[str] = None
+    voice_name: Optional[str] = None
 
 class SettingsResponse(BaseModel):
     id: str
     webhook_url: str
     webhook_secret: str
     test_mode: bool
+    voice_id: Optional[str] = None
+    voice_name: Optional[str] = None
     updated_at: str
 
 class ProductionUpdatePayload(BaseModel):
